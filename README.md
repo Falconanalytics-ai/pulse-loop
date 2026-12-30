@@ -6,7 +6,7 @@ Run an employee pulse survey by chatting with Claude. Start from a Workday expor
 
 Everything here uses a made-up company. No real employer's data or code was used.
 
-> **Status.** The commands behind phase 1 are tested on a messy made-up export. The full conversation has not yet been run in Claude Cowork with a real form and a real Slack or Teams workspace. Try the sample first, then a small real group.
+> **Status.** The commands behind phase 1 are tested on a messy made-up export. One sample run has been completed in Claude and produced a results page. It has not yet been run with a real form or a real Slack or Teams workspace. Try the sample first, then a small real group.
 
 ## For HR: install it and run it
 
@@ -22,7 +22,7 @@ You need a paid Claude plan with Cowork, your company's approval to use employee
 | 2. Questions | Drafts two and checks them for leading or identifying wording | Agree the wording |
 | 3. Send | Writes the form text and the chat message. Posts it in Slack or Teams if you have connected them | Make the form, approve the message |
 | 4. Replies | Removes names, sets serious comments aside for you, finds themes, hides small groups | Download the replies from the form and attach them |
-| 5. Act | Builds the results page and drafts the "what we heard" note | Approve both, and pick one change |
+| 5. Act | Builds the results page, marked as a draft until you approve it, suggests one change, and drafts the "what we heard" note | Approve both, and pick one change |
 
 **Why a form, and not replies in chat?** A reply to a Slack or Teams message shows who wrote it. A form can hide that, works with any chat tool, and is probably already approved by your IT team.
 
@@ -70,6 +70,8 @@ These come from testing phases 2 and 3 on the made-up company. Run `python -m ev
 **5. Starting with last month's lowest-scoring teams spoils the test.** It feels fair, but a bad month usually improves by itself. The better method then averages +0.47 instead of +0.35, and its range holds the truth only 60% of the time. Pick the order at random, before you announce anything.
 
 **6. Our checks can't tell if a theme is true.** They catch made-up amounts, copied quotes, names and themes with too few people: 6 of 7 kinds of planted mistake. They miss a theme that points to comments about something else. That needs a person, or a second AI that has itself been tested.
+
+**7. Make the AI account for every comment.** In two runs on the same sample, one counted 5 comments about workload and the other counted 9. Now each comment has to go in a theme or on a "not in a theme" list, and the report refuses if one is missing. It can still be put in the wrong place, so a person should check.
 
 ## Phases 2 and 3, for developers
 

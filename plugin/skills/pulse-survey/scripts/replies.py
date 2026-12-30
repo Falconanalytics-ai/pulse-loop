@@ -6,7 +6,10 @@
 clean   removes names, sets serious and self-identifying comments aside, and prints the comments to read
 report  checks the themes, counts them, hides small groups and writes the results page. Refuses if a check fails
 
-themes.json: {"headline": "...", "themes": [{"title": "...", "summary": "...", "comment_ids": ["c1", "c4"]}]}
+themes.json: {"headline": "...", "themes": [{"title": "...", "summary": "...", "comment_ids": ["c1", "c4"]}],
+              "not_in_a_theme": ["c7"], "next_step": "..."}
+
+The page says it is a draft until HR approves it and report is run again with --approved.
 """
 import argparse
 import html
@@ -80,16 +83,51 @@ def clean(a):
         "set_aside_because_they_identify_someone": len(aside["hold"]), "comments": ids}, indent=2, ensure_ascii=False))
 
 
+def stands_out(groups, shown):
+    """Departments that differ from everyone else by more than chance would explain.
+
+    Small gaps between averages are mostly luck. The bar rises with the number of departments compared,
+    because the more you look at, the more likely one looks odd by accident.
+    """
+    from statistics import NormalDist, mean, variance
+    bar, found = NormalDist().inv_cdf(1 - 0.025 / max(len(shown), 1)), []
+    for g in shown:
+        mine, rest = groups[g], [s for d, v in groups.items() if d != g for s in v]
+        if len(mine) < 10 or len(rest) < 10:                        # too few to say anything
+            continue
+        error = (variance(mine) / len(mine) + variance(rest) / len(rest)) ** 0.5
+        strict = bar + (bar ** 3 + bar) / (4 * (len(mine) - 1))       # small groups swing more, so ask more of them
+        if error and abs(mean(mine) - mean(rest)) / error > strict:
+            found.append((g, mean(mine), mean(rest)))
+    return found
+
+
+def draft_problems(draft, roster, comments):
+    """Problems with the draft as a whole. The rules for each theme are in checks.py."""
+    found = theme_problems(draft["themes"], comments, roster["names"], roster["departments"])
+    for part in ("headline", "next_step"):
+        text = draft.get(part) or ""
+        if screen(text, roster["names"]) != ("ok", text):
+            found.append(f"The {part.replace('_', ' ')} names or points to a person.")
+    if len(draft["headline"].split()) > 14:
+        found.append("The headline is longer than 14 words.")
+    if any(len(t["title"].split()) > 7 for t in draft["themes"]):
+        found.append("A theme title is longer than 7 words.")
+    placed = {i for t in draft["themes"] for i in t["comment_ids"]}
+    loose = set(draft.get("not_in_a_theme", []))
+    if placed & loose:
+        found.append(f"These comments are both in a theme and in not_in_a_theme: {', '.join(sorted(placed & loose))}.")
+    if missing := set(comments) - placed - loose:
+        found.append(f"These comments are not accounted for. Read each again, then add it to a theme or to not_in_a_theme: {', '.join(sorted(missing))}.")
+    return found
+
+
 def report(a):
     roster, data = (json.loads(Path(p).read_text("utf-8")) for p in (a.roster, a.replies))
     draft, comments = json.loads(Path(a.themes).read_text("utf-8")), data["comments"]
     if len(data["scores"]) < MIN:
         sys.exit(f"Only {len(data['scores'])} people replied. Nothing can be shown for fewer than {MIN}.")
-    problems = theme_problems(draft["themes"], comments, roster["names"], roster["departments"])
-    kind, safe = screen(draft["headline"], roster["names"])
-    if kind != "ok" or safe != draft["headline"]:
-        problems.append("The headline names or points to a person.")
-    if problems:
+    if problems := draft_problems(draft, roster, comments):
         sys.exit("NOT WRITTEN. Fix the themes and run this again:\n" + "\n".join(f"- {p}" for p in problems))
 
     groups = {}
@@ -100,19 +138,31 @@ def report(a):
     top = max((len(t["comment_ids"]) for t in themes), default=1)
     bars = "".join(f"<li><p class=t><b>{e(t['title'])}</b><b>{len(t['comment_ids'])}</b></p><i style='width:{100 * len(t['comment_ids']) / top:.0f}%'></i>"
                    f"<p>{e(t['summary'])}</p></li>" for t in themes) or f"<li><p>No theme was raised by {MIN} or more people.</p></li>"
-    table_rows = "".join(f"<tr><th scope=row>{e(r['group'])}</th><td>{r['score']:.1f}</td><td>{r['people']}</td></tr>" if r["people"] else
-                         f"<tr><th scope=row>{e(r['group'])}</th><td colspan=2>Hidden to protect a small group</td></tr>" for r in hide_small(groups))
+    heads, rows = roster["choices"], hide_small(groups)
+    replied = lambda r: f"{r['people']} of {heads[r['group']]}" if r["people"] <= heads.get(r["group"], 0) else f"{r['people']}"   # noqa: E731
+    table_rows = "".join(f"<tr><th scope=row>{e(r['group'])}</th><td>{r['score']:.1f}</td><td>{replied(r)}</td></tr>" if r["people"] else
+                         f"<tr><th scope=row>{e(r['group'])}</th><td colspan=2>Hidden to protect a small group</td></tr>" for r in rows)
     spread = Counter(everyone)
     columns = "".join(f"<div><b>{spread[n]}</b><i style='height:{100 * spread[n] / max(spread.values()):.0f}px'></i><span>{n}</span></div>" for n in range(1, 6))
     aside = data["aside"]["urgent"] + data["aside"]["hold"]
-    figures = [(f"{sum(everyone) / len(everyone):.1f}", "average out of 5"), (f"{len(everyone) / roster['people']:.0%}", f"replied, {len(everyone):,} of {roster['people']:,} people"),
-               (f"{len(comments):,}", "comments read")]
+    n, agree, disagree = len(everyone), spread[4] + spread[5], spread[1] + spread[2]
+    odd = stands_out(groups, [r["group"] for r in rows if r["people"] and r["group"] != SKIP])
+    gap = " ".join(f"{g} scores {'higher' if m > o else 'lower'} than everyone else: {m:.1f} against {o:.1f}, more than chance would explain." for g, m, o in odd) \
+        or "No department clearly differs from the rest. Small gaps here are likely to be chance."
+    merged = roster.get("merged", [])
+    about = f"{OTHER} combines {' and '.join([', '.join(merged[:-1]), merged[-1]] if len(merged) > 1 else merged)}, so no small department stands out." if merged else ""
+    figures = [(f"{agree / n:.0%}", f"agree. {disagree / n:.0%} disagree, {spread[3] / n:.0%} neither"), (f"{len(everyone) / roster['people']:.0%}", f"replied, {len(everyone):,} of {roster['people']:,} people"),
+               (f"{sum(everyone) / n:.1f}", "average out of 5")]
     page = (Path(__file__).parent / "results.html").read_text("utf-8")
     for key, value in {"HEADLINE": e(draft["headline"]), "LABEL": f"<p class=l>{e(a.label)}</p>" if a.label else "", "QUESTION": e(data["question"]), "OPEN": e(data["open_question"] or ""), "THEMES": bars,
                        "ROWS": table_rows, "COLUMNS": columns, "FIGURES": "".join(f"<div><b>{v}</b><span>{l}</span></div>" for v, l in figures),
-                       "NOTE": f"Themes count comments, and one comment can support more than one theme. Nothing is shown for fewer than {MIN} people. "
+                       "GAP": e(gap), "ABOUT": e(about),
+                       "STATE": "" if a.approved else "<p class=d>Draft. HR has not approved this yet.</p>",
+                       "NEXT": f"<section class=n><div><h2>A change to consider</h2><p>{e(draft['next_step'])}</p><p>Suggested by AI, for HR to decide. To see if it helped, ask the same question again later.</p></div></section>" if draft.get("next_step") else "",
+                       "NOTE": (f"Only {len(comments)} of {n} replies had a comment we could use, so themes show what came up, not how common it is. " if len(comments) < n / 2 else "")
+                               + f"Themes count comments, and one comment can support more than one theme. Nothing is shown for fewer than {MIN} people. "
                                + (f"{aside} comment{'s were' if aside > 1 else ' was'} left out because of what {'they' if aside > 1 else 'it'} contained. " if aside else "")
-                               + "Themes were written with AI and checked by HR."}.items():
+                               + ("Themes were written with AI and approved by HR." if a.approved else "Themes were written with AI.")}.items():
         page = page.replace("{{" + key + "}}", value)
     Path(a.out).write_text(page, "utf-8")
     print(f"Wrote {a.out}")
@@ -127,6 +177,7 @@ def main():
     r.add_argument("themes")
     r.add_argument("--label", default="", help="a line above the headline, such as: Sample from a made-up company")
     r.add_argument("--replies", default="work/replies.json")
+    r.add_argument("--approved", action="store_true", help="only after HR has seen this page and said yes")
     for x, out in ((c, "work/replies.json"), (r, "pulse-results.html")):
         x.add_argument("--roster", default="work/roster.json")
         x.add_argument("--out", default=out)

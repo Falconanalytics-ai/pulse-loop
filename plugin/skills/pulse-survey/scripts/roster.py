@@ -104,7 +104,7 @@ def main():
     big, merged = form_choices(sizes)
     choices = dict(big, **({OTHER: sum(merged.values())} if merged else {}))
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
-    Path(a.out).write_text(json.dumps({"names": sorted(names), "departments": sorted(sizes), "choices": choices, "people": sum(sizes.values())}), "utf-8")
+    Path(a.out).write_text(json.dumps({"names": sorted(names), "departments": sorted(sizes), "choices": choices, "merged": sorted(merged), "people": sum(sizes.values())}), "utf-8")
     used = {h for h in col.values() if h}
     print(json.dumps({
         "people_to_survey": sum(sizes.values()), "left_out": dict(left_out),

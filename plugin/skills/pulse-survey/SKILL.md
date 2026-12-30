@@ -70,12 +70,15 @@ When it closes, ask for the form's replies as Excel or CSV.
 
 Read every comment it prints. Write `work/themes.json`:
 
-    {"headline": "...", "themes": [{"title": "...", "summary": "...", "comment_ids": ["c1", "c4"]}]}
+    {"headline": "...", "themes": [{"title": "...", "summary": "...", "comment_ids": ["c1", "c4"]}],
+     "not_in_a_theme": ["c7"], "next_step": "..."}
 
-- A theme needs at least 5 comments. List every comment that supports it, and no others.
+- A theme needs at least 5 comments. List every comment that supports it, and no others. Go through the comments one by one rather than from memory.
+- Every comment goes in a theme or in `not_in_a_theme`. The script refuses if one is missing, because an uncounted comment makes a theme look smaller than it is.
 - Titles say what people said, in up to six words. Summaries are one or two sentences in your own words.
 - No quotes, names, departments or amounts. The script counts.
-- The headline is the main finding in one sentence. Include good news when it's there.
+- The headline is the main finding, in up to 14 words.
+- next_step is one change tied to the biggest theme, small enough to start this month, in one or two sentences. Base it on what the comments say.
 
 Then go back through your themes once and check that each cited comment really supports its theme. The script can't check that.
 
@@ -85,9 +88,9 @@ If it refuses, fix what it lists and run it again. After three tries, tell HR wh
 
 ## 5. Share and act
 
-Show HR the results page and ask them to approve it before it goes anywhere. Then:
+The page is marked as a draft. Show it to HR and ask whether they agree with the themes and the suggested change, and fix what they don't. Only when they have said yes, run `report` again with `--approved`, which removes the draft mark. Never add it on your own, and never for the sample. Then:
 
-- Suggest one change, tied to the biggest theme, small enough to start this month.
+- Point out what the page says about departments. If it says no department clearly differs, don't rank them.
 - If it can start with some teams first, suggest picking those teams at random, not the lowest scorers. A bad month often improves by itself, which would make any change look good. Then ask the same score question again later and compare the two groups.
 - Draft a short message to employees: what we heard, what we'll do, and by when.
 - Offer to delete the `work` folder, which holds employee names. Remind them that the export and the replies are also in this conversation, and that deleting the conversation removes them.

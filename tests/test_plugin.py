@@ -1,6 +1,7 @@
 """The Cowork plugin, run the way Claude runs it: as separate commands on messy files."""
 import csv
 import json
+import random
 import re
 import subprocess
 import sys
@@ -93,15 +94,22 @@ def test_report(staff):
     replies(folder, [f"Rota comes out late again {i}" for i in range(8)])
     theme = {"title": "The rota arrives too late", "summary": "People can't plan their week.", "comment_ids": ["c1", "c2", "c3", "c4", "c5"]}
 
-    def report(**change):
-        (folder / "themes.json").write_text(json.dumps({"headline": "People <want> the rota sooner", "themes": [{**theme, **change}]}))
-        return run("replies", "report", "themes.json", cwd=folder)
+    def report(*flags, rest=("c6", "c7", "c8"), **change):
+        (folder / "themes.json").write_text(json.dumps({"headline": "People <want> the rota sooner", "themes": [{**theme, **change}],
+                                                        "not_in_a_theme": rest, "next_step": "Publish the rota a week ahead."}))
+        return run("replies", "report", "themes.json", *flags, cwd=folder)
     assert "fewer than 5" in report(comment_ids=["c1", "c2"]).stderr
     assert "names a person" in report(summary="Zeda sends the rota late.").stderr
     assert not (folder / "pulse-results.html").exists()
     assert report().returncode == 0
     page = (folder / "pulse-results.html").read_text()
     assert "&lt;want&gt;" in page and "{{" not in page and "75%" in page
+    assert "Draft. HR has not approved" in page and "approved by HR" not in page
+    assert "Another department combines Lab and Legal" in page and "Publish the rota" in page
+    assert "c8" in report(rest=("c6", "c7")).stderr                 # a comment nobody accounted for
+    assert report("--approved").returncode == 0
+    page = (folder / "pulse-results.html").read_text()
+    assert "Draft." not in page and "approved by HR" in page
 
 
 def test_too_few_replies(staff):
@@ -110,3 +118,15 @@ def test_too_few_replies(staff):
     assert not json.loads(out.stdout)["enough_to_report"]
     (folder / "t.json").write_text('{"headline": "x", "themes": []}')
     assert "Nothing can be shown" in run("replies", "report", "t.json", cwd=folder).stderr
+
+
+def test_only_real_differences_are_called_out():
+    sys.path.insert(0, str(SKILL / "scripts"))
+    from replies import stands_out
+    rng, alarms = random.Random(1), 0
+    for _ in range(1000):                                            # six departments with no real difference
+        groups = {d: [min(5, max(1, round(rng.gauss(2.9, 1)))) for _ in range(12 if d < "D" else 60)] for d in "ABCDEF"}
+        alarms += bool(stands_out(groups, list(groups)))
+    assert alarms / 1000 < 0.07                                     # built for 5%
+    groups["F"] = [min(5, s + 1) for s in groups["F"]]
+    assert "F" in [g for g, _, _ in stands_out(groups, list(groups))]

@@ -10,7 +10,7 @@
 section{padding:clamp(32px,5vw,64px) max(5vw,16px)}section>div{max-width:1080px;margin:auto}
 h1,h2,.f b{font-family:"Inter Tight",Inter,system-ui,sans-serif;line-height:1.06;letter-spacing:-.015em;margin:0;text-wrap:balance}
 h1{font-size:clamp(32px,4.8vw,52px);max-width:20ch}h2{font-size:24px;margin-bottom:6px}p{margin:0;max-width:66ch}.s{color:var(--soft)}
-.l{color:#e6f5c8;margin-bottom:14px}.top{background:#00463c;color:#fff}.f{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:24px;margin-top:36px;border-top:1px solid #ffffff40;padding-top:20px}
+.d{display:inline-block;background:#ff6f59;color:#1c0c08;font-weight:600;border-radius:6px;padding:4px 12px;margin-bottom:16px}.n{background:light-dark(#f1f6ea,#16231f)}.n p{font-size:18px;margin-top:8px}.n p+p{font-size:14px;color:var(--soft)}.l{color:#e6f5c8;margin-bottom:14px}.top{background:#00463c;color:#fff}.f{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:24px;margin-top:36px;border-top:1px solid #ffffff40;padding-top:20px}
 .f b{display:block;font-size:clamp(38px,5vw,56px)}.f span{color:#c4dbd1}
 .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:clamp(32px,5vw,64px)}
 ul{list-style:none;margin:18px 0 0;padding:0}li{border-top:1px solid var(--line);padding:14px 0}.t{display:flex;justify-content:space-between;gap:16px;max-width:none}
@@ -19,11 +19,12 @@ li i{display:block;height:12px;margin:8px 0;background:var(--bar);border-radius:
 .e{display:flex;justify-content:space-between;font-size:14px;color:var(--soft);margin-bottom:32px}
 table{border-collapse:collapse;width:100%;margin-top:12px}th,td{border-top:1px solid var(--line);padding:9px 0;text-align:left;font-weight:400}td{text-align:right;font-variant-numeric:tabular-nums}thead th{border:0;color:var(--soft);font-size:14px}thead th+th{text-align:right}td[colspan]{color:var(--soft);font-size:14px}
 </style></head><body>
-<section class="top"><div>{{LABEL}}<h1>{{HEADLINE}}</h1><div class="f">{{FIGURES}}</div></div></section>
+<section class="top"><div>{{STATE}}{{LABEL}}<h1>{{HEADLINE}}</h1><div class="f">{{FIGURES}}</div></div></section>
 <section><div class="two">
 <div><h2>What people told us</h2><p class="s">{{OPEN}}</p><ul>{{THEMES}}</ul></div>
 <div><h2>How people scored it</h2><p class="s">{{QUESTION}}</p><div class="c">{{COLUMNS}}</div><div class="e"><span>Strongly disagree</span><span>Strongly agree</span></div>
-<table><thead><tr><th>Department</th><th>Average</th><th>Replies</th></tr></thead><tbody>{{ROWS}}</tbody></table></div>
+<p>{{GAP}}</p><table><thead><tr><th>Department</th><th>Average</th><th>Replied</th></tr></thead><tbody>{{ROWS}}</tbody></table><p class="s" style="font-size:14px;margin-top:12px">{{ABOUT}}</p></div>
 </div></section>
-<section style="padding-top:0"><div><p class="s" style="font-size:14px">{{NOTE}}</p></div></section>
+{{NEXT}}
+<section style="padding-block:32px"><div><p class="s" style="font-size:14px">{{NOTE}}</p></div></section>
 </body></html>
