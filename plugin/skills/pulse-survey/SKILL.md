@@ -99,10 +99,12 @@ When it closes, ask for the form's replies as Excel or CSV.
 
 Read every comment it prints. Write `work/themes.json`:
 
-    {"headline": "...", "themes": [{"title": "...", "summary": "...", "comment_ids": ["c1", "c4"]}],
+    {"headline": "...", "themes": [{"title": "...", "counts_if": "...", "summary": "...", "comment_ids": ["c1", "c4"], "unsure_ids": ["c9"]}],
      "not_in_a_theme": ["c7"], "next_step": "..."}
 
-- A theme needs at least 5 comments. List every comment that supports it, and no others. Go through the comments one by one rather than from memory.
+- Decide the themes first. For each, write counts_if: one plain sentence, starting with "comments that say", on what a comment has to say to count. Then go through the comments one by one, not from memory, and sort each by those sentences. Without this, the same comments give different counts each time.
+- A comment goes in comment_ids only if its own words meet the sentence. If you have to assume something, put it in unsure_ids. "I skip lunch" may mean too much work, or not. The page then shows a range, such as 5 to 9.
+- A theme needs at least 5 comments that clearly count. Look for what is going well too, not only complaints.
 - Every comment goes in a theme or in `not_in_a_theme`. The script refuses if one is missing, because an uncounted comment makes a theme look smaller than it is.
 - Titles say what people said, in up to six words. Summaries are one or two sentences in your own words.
 - No quotes, names, departments or amounts. The script counts.
@@ -110,6 +112,8 @@ Read every comment it prints. Write `work/themes.json`:
 - next_step is one change tied to the biggest theme, small enough to start this month, in one or two sentences. Base it on what the comments say.
 
 Then go back through your themes once and check that each cited comment really supports its theme. The script can't check that.
+
+**Let HR settle the unsure ones.** Show them each unsure comment, as printed, beside the theme it might belong to, and ask yes or no. Move it to comment_ids or not_in_a_theme as they say. If they'd rather skip this, leave the range on the page.
 
     python scripts/replies.py report work/themes.json --out pulse-results.html
 
@@ -119,6 +123,7 @@ If it refuses, fix what it lists and run it again. After three tries, tell HR wh
 
 The page is marked as a draft. Show it to HR and ask whether they agree with the themes and the suggested change, and fix what they don't. Only when they have said yes, run `report` again with `--approved`, which removes the draft mark. Never add it on your own, and never for the sample. Then:
 
+- When several departments got the same question, the page shows each one, if the group is big enough.
 - A question fewer than 5 people answered is hidden. A question asked in only some departments says nothing about the others.
 - Point out what the page says about departments. If it says no department clearly differs, don't rank them.
 - If it can start with some teams first, suggest picking those teams at random, not the lowest scorers. A bad month often improves by itself, which would make any change look good. Then ask the same questions again later and compare the two groups.

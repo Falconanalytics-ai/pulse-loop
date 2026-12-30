@@ -92,7 +92,7 @@ def test_stops_if_the_form_recorded_names(staff):
 def test_report(staff):
     folder, _ = staff
     replies(folder, [f"Rota comes out late again {i}" for i in range(8)])
-    theme = {"title": "The rota arrives too late", "summary": "People can't plan their week.", "comment_ids": ["c1", "c2", "c3", "c4", "c5"]}
+    theme = {"title": "The rota arrives too late", "summary": "People can't plan their week.", "counts_if": "Comments that say the rota is late.", "comment_ids": ["c1", "c2", "c3", "c4", "c5"]}
 
     def report(*flags, rest=("c6", "c7", "c8"), **change):
         (folder / "themes.json").write_text(json.dumps({"headline": "People <want> the rota sooner", "themes": [{**theme, **change}],
@@ -106,6 +106,11 @@ def test_report(staff):
     assert "&lt;want&gt;" in page and "{{" not in page and "75%" in page
     assert "Draft. HR has not approved" in page and "approved by HR" not in page
     assert "Another department combines Lab and Legal" in page and "Publish the rota" in page
+    assert "no counts_if" in report(counts_if="").stderr
+    assert "already counted: c5, c99" in report(unsure_ids=["c5", "c99"]).stderr
+    assert report(unsure_ids=["c6"], rest=("c7", "c8")).returncode == 0                      # one that could go either way
+    page = (folder / "pulse-results.html").read_text()
+    assert "<b>5 to 6</b>" in page and "2 comments didn't fit" in page
     assert "c8" in report(rest=("c6", "c7")).stderr                 # a comment nobody accounted for
     assert report("--approved").returncode == 0
     page = (folder / "pulse-results.html").read_text()
@@ -210,3 +215,17 @@ def test_sample_replies_match_the_sample_plan(tmp_path):
     run("roster", SKILL / "sample" / "workday-export.xlsx", cwd=tmp_path)
     out = run("replies", "clean", SKILL / "sample" / "form-responses.xlsx", "--plan", SKILL / "sample" / "plan.json", cwd=tmp_path)
     assert out.returncode == 0 and min(json.loads(out.stdout)["answers_per_question"].values()) > 40
+
+
+def test_each_department_is_shown_when_big_enough():
+    sys.path.insert(0, str(SKILL / "scripts"))
+    from replies import each_department
+
+    def block(**groups):
+        return each_department({"for": list(groups), "scores": [[d, s] for d, v in groups.items() for s in v]}, 1)
+    same = block(Care=[2, 3, 4] * 10, Lab=[2, 3, 4] * 9)
+    assert "33% agree, 30 answers" in same and "33% agree, 27 answers" in same and "No clear difference" in same
+    assert "bigger than chance" in block(Care=[1, 2, 3] * 10, Lab=[3, 4, 5] * 10)
+    small = block(Care=[2, 3, 4] * 10, Lab=[5] * 4)                                          # showing Care would give Lab away
+    assert "answers" not in small and "hidden" in small
+    assert block(Care=[2, 3, 4] * 10) == ""                                                  # already shown as the total

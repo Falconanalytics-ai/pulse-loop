@@ -134,7 +134,13 @@ def stands_out(groups, shown, compared=None):
 
 def draft_problems(draft, roster, comments):
     """Problems with the draft as a whole. The rules for each theme are in checks.py."""
-    found = theme_problems(draft["themes"], comments, roster["names"], roster["departments"])
+    themes = [{**t, "summary": f"{t['summary']} {t.get('counts_if', '')}"} for t in draft["themes"]]      # both are shown, so check both
+    found = theme_problems(themes, comments, roster["names"], roster["departments"])
+    for t in draft["themes"]:
+        if not t.get("counts_if"):
+            found.append(f"'{t['title']}' has no counts_if. Say in one sentence which comments count, then sort them by it.")
+        if wrong := [i for i in t.get("unsure_ids", []) if i not in comments or i in t["comment_ids"]]:
+            found.append(f"'{t['title']}' has unsure_ids that don't exist or are already counted: {', '.join(wrong)}.")
     for part in ("headline", "next_step"):
         text = draft.get(part) or ""
         if screen(text, roster["names"]) != ("ok", text):
@@ -143,7 +149,7 @@ def draft_problems(draft, roster, comments):
         found.append("The headline is longer than 14 words.")
     if any(len(t["title"].split()) > 7 for t in draft["themes"]):
         found.append("A theme title is longer than 7 words.")
-    placed = {i for t in draft["themes"] for i in t["comment_ids"]}
+    placed = {i for t in draft["themes"] for i in t["comment_ids"] + t.get("unsure_ids", [])}
     loose = set(draft.get("not_in_a_theme", []))
     if placed & loose:
         found.append(f"These comments are both in a theme and in not_in_a_theme: {', '.join(sorted(placed & loose))}.")
@@ -152,17 +158,41 @@ def draft_problems(draft, roster, comments):
     return found
 
 
-def question_block(q):
+def split_bar(scores):
+    """A bar split into disagree, neither and agree, and the same numbers for a legend."""
+    parts = [("no", "Disagree", sum(s < 3 for s in scores)), ("mid", "Neither", sum(s == 3 for s in scores)), ("yes", "Agree", sum(s > 3 for s in scores))]
+    return "".join(f"<span class={c} style='flex:{n}' title='{label}: {n}'></span>" for c, label, n in parts if n), parts
+
+
+def each_department(q, questions_split):
+    """The same question for each department that got it, when more than one did."""
+    if q["for"] == "everyone" or len(q["for"]) < 2:
+        return ""                                                   # everyone's questions are in the department table
+    groups = {d: [s for where, s in q["scores"] if where == d] for d in q["for"]}
+    shown = [r["group"] for r in hide_small(groups) if r["people"]]
+    lines = "".join(f"<div class=e><span>{html.escape(d)}</span><div class=bar>{split_bar(groups[d])[0]}</div>"
+                    f"<span>{sum(s > 3 for s in groups[d]) / len(groups[d]):.0%} agree, {len(groups[d])} answers</span></div>" for d in shown)
+    if len(shown) < len(groups):
+        lines += "<p class=w>Some departments are hidden to protect a small group.</p>"
+    if len(shown) > 1:
+        # Two departments are one comparison. With more, each is compared with the rest.
+        found = stands_out({d: groups[d] for d in shown}, shown, (1 if len(shown) == 2 else len(shown)) * questions_split)
+        lines += ("<p class=w>The gap is bigger than chance would explain.</p>" if found and len(shown) == 2
+                  else f"<p class=w>Differs from the others by more than chance would explain: {html.escape(', '.join(g for g, _, _ in found))}.</p>" if found
+                  else "<p class=w>No clear difference between them. A gap this size could be chance.</p>")
+    return lines
+
+
+def question_block(q, questions_split):
     """One question as a bar: how many disagree, are in the middle, and agree."""
     e, scores = html.escape, [s for _, s in q["scores"]]
     who = "Everyone" if q["for"] == "everyone" else "Asked in " + ", ".join(q["for"])
     head = f"<li><p class=t><b>{e(q['text'])}</b></p><p class=w>{e(who)}. "
     if len(scores) < MIN:
         return head + f"Hidden, because fewer than {MIN} people answered.</p></li>"
-    parts = [("no", "Disagree", sum(s < 3 for s in scores)), ("mid", "Neither", sum(s == 3 for s in scores)), ("yes", "Agree", sum(s > 3 for s in scores))]
-    bar = "".join(f"<span class={c} style='flex:{n}' title='{label}: {n}'></span>" for c, label, n in parts if n)
+    bar, parts = split_bar(scores)
     words = "".join(f"<span><i class={c}></i>{label} {n / len(scores):.0%}</span>" for c, label, n in parts)
-    return head + f"{len(scores)} answers, average {sum(scores) / len(scores):.1f} out of 5</p><div class=bar>{bar}</div><p class=k>{words}</p></li>"
+    return head + f"{len(scores)} answers, average {sum(scores) / len(scores):.1f} out of 5</p><div class=bar>{bar}</div><p class=k>{words}</p>{each_department(q, questions_split)}</li>"
 
 
 def department_table(shared, replied, heads):
@@ -206,11 +236,16 @@ def report(a):
 
     e = html.escape
     themes = sorted(draft["themes"], key=lambda t: -len(t["comment_ids"]))
-    top = max((len(t["comment_ids"]) for t in themes), default=1)
-    bars = "".join(f"<li><p class=t><b>{e(t['title'])}</b><b>{len(t['comment_ids'])}</b></p><i style='width:{100 * len(t['comment_ids']) / top:.0f}%'></i>"
-                   f"<p>{e(t['summary'])}</p></li>" for t in themes) or f"<li><p>No theme was raised by {MIN} or more people.</p></li>"
+    unsure = {t["title"]: len(t.get("unsure_ids", [])) for t in themes}
+    top = max((len(t["comment_ids"]) + unsure[t["title"]] for t in themes), default=1)
+    bars = "".join(f"<li><p class=t><b>{e(t['title'])}</b><b>{len(t['comment_ids'])}{f" to {len(t['comment_ids']) + unsure[t['title']]}" if unsure[t['title']] else ''}</b></p>"
+                   f"<div class=c><i style='width:{100 * len(t['comment_ids']) / top:.1f}%'></i><i class=m style='width:{100 * unsure[t['title']] / top:.1f}%'></i></div>"
+                   f"<p>{e(t['summary'])} Counted: {e(t['counts_if'])}</p></li>" for t in themes) or f"<li><p>No theme was raised by {MIN} or more people.</p></li>"
+    if loose := len(draft.get("not_in_a_theme", [])):
+        bars += f"<li><p>{loose} comment{'s' if loose > 1 else ''} didn't fit any theme.</p></li>"
     shared = [q for q in data["questions"] if q["for"] == "everyone"]
-    question_rows = "".join(question_block(q) for q in shared + [q for q in data["questions"] if q["for"] != "everyone"])
+    split = sum(q["for"] != "everyone" and len(q["for"]) > 1 for q in data["questions"])
+    question_rows = "".join(question_block(q, split) for q in shared + [q for q in data["questions"] if q["for"] != "everyone"])
     table_html, gaps = department_table(shared, data["replied"], roster["choices"])
     aside = data["aside"]["urgent"] + data["aside"]["hold"]
     merged = roster.get("merged", [])
@@ -227,7 +262,8 @@ def report(a):
                        "STATE": "" if a.approved else "<p class=d>Draft. HR has not approved this yet.</p>",
                        "NEXT": f"<section class=n><div><h2>A change to consider</h2><p>{e(draft['next_step'])}</p><p>Suggested by AI, for HR to decide. To see if it helped, ask the same question again later.</p></div></section>" if draft.get("next_step") else "",
                        "NOTE": (f"Only {len(comments)} of {total} replies had a comment we could use, so themes show what came up, not how common it is. " if len(comments) < total / 2 else "")
-                               + f"Themes count comments, and one comment can support more than one theme. Nothing is shown for fewer than {MIN} people. "
+                               + "Themes count comments, and one comment can support more than one theme. "
+                               + ("A range such as 5 to 9 means some comments could be read either way. " if any(unsure.values()) else "") + f"Nothing is shown for fewer than {MIN} people. "
                                + (f"{aside} comment{'s were' if aside > 1 else ' was'} left out because of what {'they' if aside > 1 else 'it'} contained. " if aside else "")
                                + ("Themes were written with AI and approved by HR." if a.approved else "Themes were written with AI.")}.items():
         page = page.replace("{{" + key + "}}", value)

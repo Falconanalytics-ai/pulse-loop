@@ -6,7 +6,7 @@ Run an employee pulse survey by chatting with Claude. Start from a Workday expor
 
 Everything here uses a made-up company. No real employer's data or code was used.
 
-> **Status.** The commands behind phase 1 are tested on a messy made-up export. One sample run of an earlier version has been completed in Claude. The version with the question library has not been run there yet. It has not yet been run with a real form or a real Slack or Teams workspace. Try the sample first, then a small real group.
+> **Status.** The commands behind phase 1 are tested on a messy made-up export. Two sample runs have been completed in Claude, the second with the question library. The latest changes have not been run there yet. It has not yet been run with a real form or a real Slack or Teams workspace. Try the sample first, then a small real group.
 
 ## For HR: install it and run it
 
@@ -77,7 +77,9 @@ These come from testing phases 2 and 3 on the made-up company. Run `python -m ev
 
 **6. Our checks can't tell if a theme is true.** They catch made-up amounts, copied quotes, names and themes with too few people: 6 of 7 kinds of planted mistake. They miss a theme that points to comments about something else. That needs a person, or a second AI that has itself been tested.
 
-**7. Make the AI account for every comment.** In two runs on the same sample, one counted 5 comments about workload and the other counted 9. Now each comment has to go in a theme or on a "not in a theme" list, and the report refuses if one is missing. It can still be put in the wrong place, so a person should check.
+**7. Make the AI account for every comment.** In two runs on the same sample, one counted 5 comments about workload and the other counted 9. Now each comment has to go in a theme or on a "not in a theme" list, and the report refuses if one is missing.
+
+**8. Show the doubt instead of hiding it.** A third run counted 7. Five comments clearly say there is too much work, and four more could be read either way, such as "Skipping lunch is normal here now." So Claude must write down what counts before it counts, and list the unclear comments for HR to settle. Until then the page shows "5 to 9". We haven't yet measured how much this steadies the counts from run to run.
 
 ## Phases 2 and 3, for developers
 
