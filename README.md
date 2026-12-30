@@ -6,7 +6,7 @@ Run an employee pulse survey by chatting with Claude. Start from a Workday expor
 
 Everything here uses a made-up company. No real employer's data or code was used.
 
-> **Status.** The commands behind phase 1 are tested on a messy made-up export. One sample run has been completed in Claude and produced a results page. It has not yet been run with a real form or a real Slack or Teams workspace. Try the sample first, then a small real group.
+> **Status.** The commands behind phase 1 are tested on a messy made-up export. One sample run of an earlier version has been completed in Claude. The version with the question library has not been run there yet. It has not yet been run with a real form or a real Slack or Teams workspace. Try the sample first, then a small real group.
 
 ## For HR: install it and run it
 
@@ -19,12 +19,18 @@ You need a paid Claude plan with Cowork, your company's approval to use employee
 | Step | What Claude does | What you do |
 |---|---|---|
 | 1. Employee list | Finds the right columns, leaves out leavers, people on leave and repeats, merges small departments | Attach the export. Only names, department and status are needed |
-| 2. Questions | Drafts two and checks them for leading or identifying wording | Agree the wording |
-| 3. Send | Writes the form text and the chat message. Posts it in Slack or Teams if you have connected them | Make the form, approve the message |
+| 2. Questions | Shows eight categories, such as Engagement and Collaboration, with three questions each. Checks the wording and the group sizes | Pick questions, change the wording, choose which departments get each one, and approve |
+| 3. Send | Writes the form text and the chat message. Posts it in Slack or Teams if you have connected them | Make the form, approve the message and where it goes |
 | 4. Replies | Removes names, sets serious comments aside for you, finds themes, hides small groups | Download the replies from the form and attach them |
 | 5. Act | Builds the results page, marked as a draft until you approve it, suggests one change, and drafts the "what we heard" note | Approve both, and pick one change |
 
 **Why a form, and not replies in chat?** A reply to a Slack or Teams message shows who wrote it. A form can hide that, works with any chat tool, and is probably already approved by your IT team.
+
+![Choosing questions and departments](docs/picker.png)
+
+**Nothing goes out without two approvals:** first the exact questions and who gets them, then the message. The script won't write the form until the questions are approved, and changing even one word means approving again. The message is held back by Claude's instructions, not by code, so read it before you say yes.
+
+**Different questions for different departments** still use one form and one link. Keep at least one question for everyone, or you can't compare departments. The questions in the library were written for this project and aren't a tested survey scale.
 
 ### What stays private
 

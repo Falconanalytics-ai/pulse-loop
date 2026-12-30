@@ -1,0 +1,29 @@
+{
+  "questions": [
+    {
+      "text": "I have enough uninterrupted time to do my best work.",
+      "for": "everyone"
+    },
+    {
+      "text": "Priorities stay steady long enough to finish what I start.",
+      "for": [
+        "Engineering"
+      ]
+    },
+    {
+      "text": "My workload is manageable.",
+      "for": [
+        "Customer Support",
+        "Operations"
+      ]
+    },
+    {
+      "text": "Teams I depend on respond when I need them.",
+      "for": [
+        "Marketing",
+        "Sales"
+      ]
+    }
+  ],
+  "open_question": "What most gets in the way of your focus?"
+}

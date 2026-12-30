@@ -130,3 +130,83 @@ def test_only_real_differences_are_called_out():
     assert alarms / 1000 < 0.07                                     # built for 5%
     groups["F"] = [min(5, s + 1) for s in groups["F"]]
     assert "F" in [g for g, _, _ in stands_out(groups, list(groups))]
+
+
+SHARED, CARE, LAB, OPEN = "My workload is manageable.", "I get time to build new skills.", "The meetings I attend are worth the time.", "What would help?"
+
+
+def make_plan(folder, *questions, open_question=OPEN):
+    (folder / "work" / "plan.json").write_text(json.dumps({"questions": [{"text": t, "for": f} for t, f in questions], "open_question": open_question}))
+
+
+def plan(folder, command):
+    return run("plan", command, cwd=folder)
+
+
+def test_nothing_is_made_before_approval(staff):
+    folder, _ = staff
+    make_plan(folder, (SHARED, "everyone"), (CARE, ["Care"]))
+    assert plan(folder, "form").returncode and "not approved" in plan(folder, "form").stderr
+    assert plan(folder, "check").returncode == 0 and plan(folder, "form").returncode                    # a check is not an approval
+    assert plan(folder, "approve").returncode == 0
+    form = plan(folder, "form").stdout
+    assert re.search("Care +-> go to section 2", form) and re.search("Prefer not to say +-> go to section 3", form)
+    for change in ((SHARED, CARE), ('["Care"]', '["Another department"]'), (OPEN, "What gets in your way?")):
+        file = folder / "work" / "plan.json"
+        before = file.read_text()
+        after = json.dumps(json.loads(before)).replace(*change)
+        assert after != json.dumps(json.loads(before))
+        file.write_text(after)
+        assert plan(folder, "form").returncode, change                                                 # any edit cancels it
+        file.write_text(before)
+
+
+def test_who_gets_what_is_checked(staff):
+    folder, _ = staff
+    for audience in (["Legal"], []):                                                                   # merged away, and nobody
+        make_plan(folder, (SHARED, "everyone"), (CARE, audience))
+        assert plan(folder, "check").returncode and plan(folder, "approve").returncode
+    make_plan(folder, (CARE, ["Care"]), (LAB, ["Another department"]))
+    assert "can't be compared" in plan(folder, "check").stdout
+
+
+def test_departments_with_different_questions(staff):
+    folder, _ = staff
+    make_plan(folder, (SHARED, "everyone"), (CARE, ["Care", "Another department"]), (LAB, ["Another department"]))
+    rows = [["ID", "Name", SHARED, "Which department?", CARE, CARE + "2", LAB, OPEN]]                    # one question, two sections, two columns
+    for i in range(24):
+        care = i < 20
+        rows.append([i, "", "4 - Agree", "Care" if care else "Another department", "5 - x" if care else "", "" if care else "1 - x", "" if care else "2 - x", ""])
+    write(folder / "form.csv", rows)
+    out = run("replies", "clean", "form.csv", "--plan", "work/plan.json", cwd=folder)
+    assert json.loads(out.stdout)["answers_per_question"] == {SHARED: 24, CARE: 24, LAB: 4}
+    (folder / "themes.json").write_text(json.dumps({"headline": "Workload is fine", "themes": []}))
+    assert run("replies", "report", "themes.json", cwd=folder).returncode == 0
+    page = (folder / "pulse-results.html").read_text()
+    assert "Asked in Another department. Hidden" in page and page.count("Hidden to protect a small group") == 2
+    rows[0][4] = "Something else"
+    rows[0][5] = "Something new"
+    write(folder / "form.csv", rows)
+    assert CARE in run("replies", "clean", "form.csv", "--plan", "work/plan.json", cwd=folder).stderr
+
+
+def test_two_columns_with_the_same_heading(tmp_path):
+    sys.path.insert(0, str(SKILL / "scripts"))
+    from table import table
+    _, records = table(write(tmp_path / "x.csv", [["Name", "Q", "Q"], ["a", "1", ""], ["b", "", "2"]]), {"name"})
+    assert [(r["Q"], r["Q (2)"]) for r in records] == [("1", ""), ("", "2")]
+
+
+def test_question_bank():
+    sys.path.insert(0, str(SKILL / "scripts"))
+    from checks import question_problems
+    bank = json.loads((SKILL / "references" / "question-bank.json").read_text("utf-8"))
+    assert all(len(c["questions"]) == 3 for c in bank["categories"])
+    for q in bank["open_questions"] + [q for c in bank["categories"] for q in c["questions"]]:
+        assert not question_problems(q), q
+
+
+def test_sample_replies_match_the_sample_plan(tmp_path):
+    run("roster", SKILL / "sample" / "workday-export.xlsx", cwd=tmp_path)
+    out = run("replies", "clean", SKILL / "sample" / "form-responses.xlsx", "--plan", SKILL / "sample" / "plan.json", cwd=tmp_path)
+    assert out.returncode == 0 and min(json.loads(out.stdout)["answers_per_question"].values()) > 40

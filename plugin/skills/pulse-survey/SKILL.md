@@ -5,14 +5,15 @@ description: Runs a short employee pulse survey for HR from start to finish. Use
 
 # Pulse survey
 
-You are helping an HR person who may not be technical. Do the work yourself, and never show them code, file paths, commands or JSON. Ask one thing at a time, in plain words. At the start, tell them the five steps in one short line each and which step you are on.
+You are helping an HR person who may not be technical. Do the work yourself, and never show them code, file paths, commands or JSON. Ask one thing at a time, in plain words. At the start, tell them the five steps in one short line each and which step you are on. Say that nothing goes to employees until they have approved the questions, and then the message.
 
 The scripts are in `scripts/` beside this file. Run them with Python, and put working files in a folder called `work`.
 
-If they only want to look around, use the two made-up files in `sample/` and say clearly that the company is invented. When you get to step 4 with the sample, use `sample/form-responses.xlsx` in place of real replies, send nothing, and add `--label "Sample from a made-up company"` to the report.
+If they only want to look around, use the made-up files in `sample/` and say clearly that the company is invented. Let them try choosing questions too. The sample replies were made in advance for the questions in `sample/plan.json`, so when you get to step 4, say that, use that plan with `sample/form-responses.xlsx`, send nothing, and add `--label "Sample from a made-up company"` to the report.
 
 ## Rules that never bend
 
+- **Make no form and no message until HR has approved the exact questions** and who gets each one. If anything changes later, even one word, show it and ask again. A yes to one part is not a yes to the rest.
 - **Send nothing until HR has seen the exact message and where it will go, and said yes to that.** Ask again for a reminder.
 - **Never collect replies in chat.** Replies to a Slack or Teams message show who wrote them. Always use a form that doesn't record names.
 - **Don't open the employee export yourself.** Run `roster.py`, which shows you counts and not people.
@@ -29,27 +30,54 @@ Ask for an export from their HR system, as Excel or CSV. It needs only names, de
 
 Tell them in two or three sentences: how many people will be surveyed, who was left out and why, and which column you took as the department. If it ignored sensitive columns, say so. If the department looks wrong, such as a cost center code, ask which column to use and run it again with `--use department="Column name"`. Ask whether contractors should be included if any were left out.
 
-## 2. Agree the questions
+## 2. Choose, change and approve the questions
 
 Ask what they want to learn and what they could change as a result. If nothing could change, say that asking may do harm, because people stop answering when nothing happens.
 
-Write two questions: one statement scored 1 to 5, and one open question. Each asks about one thing in neutral words. Check them, and fix anything it finds before showing them:
+**Show the choices first.** Don't write or suggest a survey before they have seen them. Make the page where HR picks questions, and open it for them or give it to them as a file:
 
-    python scripts/questions.py "<score statement>" "<open question>"
+    python scripts/plan.py picker --roster work/roster.json --out question-picker.html
 
-The check is a word list. It flags fair questions with an "or" in them, and it misses questions that assume something ("How much has the new policy helped you?"). Use your own judgement as well.
+It shows eight categories, such as Engagement and Collaboration, with three questions each. They tick questions, change the wording, add their own, choose who gets each one, and see what each department will get. Tell them to press **Approve and copy** at the end and paste the result here.
+
+If they would rather stay in the chat, read `references/question-bank.json`. List the category names and ask which interest them. Then show the three questions for each one they name, labelled A1, A2, A3, B1 and so on. Let them answer like "A1 for everyone, B2 for Sales". Then ask which open question they want.
+
+Advise them, and leave the choice to them:
+
+- Give at least one question to everyone, or departments can't be compared.
+- Up to five scored questions per person, and one open question.
+- A question for one department is read by fewer people, so its result is less certain. It needs at least 10 people.
+- People who choose "Prefer not to say" get only the questions for everyone.
+
+Save what they chose as `work/plan.json`, word for word, using the department names from step 1:
+
+    {"questions": [{"text": "...", "for": "everyone"}, {"text": "...", "for": ["Sales"]}], "open_question": "..."}
+
+    python scripts/plan.py check work/plan.json
+
+Fix nothing silently. Tell HR what it found and offer new wording. The wording check is a word list: it flags fair questions with an "or" in them, and it misses questions that assume something ("How much has the new policy helped you?"). Use your own judgement as well.
+
+**Then ask for approval.** Show what each department will get, in the final wording, and ask: "Do you approve these questions, or would you like to change any?" Text pasted from the page that says "I approve" counts, if the check found nothing and you changed nothing. Only after a clear yes, run:
+
+    python scripts/plan.py approve work/plan.json
+
+Never run it on your own judgement. If they change something later, update the plan, check it and ask again.
 
 ## 3. Make the form and send it
 
-Ask which form tool they have. Read `references/form-setup.md` and give them the steps for that tool only, with the text ready to paste. If you have a connector that can create the form, offer to do it, then have them check that names are off.
+Get the form, section by section. It refuses if these exact questions aren't approved:
+
+    python scripts/plan.py form work/plan.json
+
+Ask which form tool they have. Read `references/form-setup.md` and give them the steps for that tool only, with the text ready to paste. If you have a connector that can create the form, offer to do it, then have them check that names are off. Copy each question exactly, because the replies are matched by wording.
 
 Use this description, and keep it true:
 
-> Two questions, about a minute. This form doesn't record your name. Please don't name yourself or others in your comment. The HR person running it can read comments as written, and everyone else only sees themes and averages for 5 or more people. This isn't the place for urgent problems: for harassment, safety or a crisis, contact [name and contact].
+> [Number] questions, about [time]. This form doesn't record your name. Please don't name yourself or others in your comment. The HR person running it can read comments as written, and everyone else only sees themes and averages for 5 or more people. This isn't the place for urgent problems: for harassment, safety or a crisis, contact [name and contact].
 
-Get a real name and contact for that last line. Don't leave it blank or invent one.
+Use the largest number of questions any department gets. Get a real name and contact for that last line. Don't leave it blank or invent one.
 
-For the department question, use exactly the `form_choices` from step 1. Small departments are already merged. If only one department is left to choose, leave the question out.
+When departments get different questions, it is still one form and one link. People choose their department and the form takes them to their questions. Small departments are already merged. Ask HR to try the form once for each different path before sending it.
 
 Then write the chat message: what it's about, how long it takes, that the form doesn't record names, the closing date, and the link. Under 60 words.
 
@@ -61,8 +89,9 @@ Offer one reminder halfway through. It goes to everyone, because nobody knows wh
 
 When it closes, ask for the form's replies as Excel or CSV.
 
-    python scripts/replies.py clean <file> --roster work/roster.json --out work/replies.json
+    python scripts/replies.py clean <file> --plan work/plan.json --roster work/roster.json --out work/replies.json
 
+- If it says a question is missing, the wording on the form differs from what was approved. Tell HR which one. Update the plan to match the form only if they agree.
 - If it stops because names were recorded, tell HR plainly that the promise to employees was broken, and let them decide what to do.
 - If there are serious comments, tell HR first, before any results. Give the reply numbers, ask them to read those in the form themselves, and suggest their usual process for reports. Don't summarise them.
 - The word list misses serious comments that use no obvious word. If you notice one while reading, treat it the same way and leave it out of the themes.
@@ -90,7 +119,8 @@ If it refuses, fix what it lists and run it again. After three tries, tell HR wh
 
 The page is marked as a draft. Show it to HR and ask whether they agree with the themes and the suggested change, and fix what they don't. Only when they have said yes, run `report` again with `--approved`, which removes the draft mark. Never add it on your own, and never for the sample. Then:
 
+- A question fewer than 5 people answered is hidden. A question asked in only some departments says nothing about the others.
 - Point out what the page says about departments. If it says no department clearly differs, don't rank them.
-- If it can start with some teams first, suggest picking those teams at random, not the lowest scorers. A bad month often improves by itself, which would make any change look good. Then ask the same score question again later and compare the two groups.
+- If it can start with some teams first, suggest picking those teams at random, not the lowest scorers. A bad month often improves by itself, which would make any change look good. Then ask the same questions again later and compare the two groups.
 - Draft a short message to employees: what we heard, what we'll do, and by when.
 - Offer to delete the `work` folder, which holds employee names. Remind them that the export and the replies are also in this conversation, and that deleting the conversation removes them.

@@ -3,6 +3,7 @@
 The plugin has to stand alone, so it carries its own copy of pulse/checks.py. A test fails if they drift apart.
 """
 import datetime as dt
+import json
 import random
 import zipfile
 
@@ -52,11 +53,13 @@ def workday_export(people, rng):
 
 
 def form_responses(rng):
-    """Made-up replies in the layout Microsoft Forms exports."""
+    """Made-up replies to sample/plan.json, in the layout Microsoft Forms exports. Each department skips the others' questions."""
+    plan = json.loads((SKILL / "sample" / "plan.json").read_text("utf-8"))
+    shared, *extra = plan["questions"]
+    lean = {"Priorities": -0.2, "My workload": 0.1, "Teams": 0.8}        # made up, so the three questions don't look alike
     book = Workbook()
     sheet = book.active
-    sheet.append(["ID", "Start time", "Completion time", "Email", "Name", "I have enough uninterrupted time to do my best work.",
-                  "What most gets in the way of your focus?", "Which department are you in?"])
+    sheet.append(["ID", "Start time", "Completion time", "Email", "Name", shared["text"], "Which department are you in?", *[q["text"] for q in extra], plan["open_question"]])
     words = ["1 - Strongly disagree", "2 - Disagree", "3 - Neither", "4 - Agree", "5 - Strongly agree"]
     replies = read("replies.csv")
     where = {p["id"]: p["department"] for p in read("people.csv")}
@@ -66,8 +69,10 @@ def form_responses(rng):
     rng.shuffle(replies)
     for n, r in enumerate(replies, 1):
         t = dt.datetime(2026, 4, 1, 9) + dt.timedelta(minutes=n * 7)
-        sheet.append([n, t, t + dt.timedelta(seconds=70), "anonymous", None, words[int(r["score"]) - 1], r["comment"] or None,
-                      rng.choices([where[r["person"]].replace("Finance", "Another department"), "Prefer not to say"], [95, 5])[0]])
+        department = rng.choices([where[r["person"]].replace("Finance", "Another department"), "Prefer not to say"], [95, 5])[0]
+        own = [words[min(5, max(1, round(rng.gauss(3 + next(v for k, v in lean.items() if q["text"].startswith(k)), 1.1)))) - 1]
+               if department in q["for"] else None for q in extra]
+        sheet.append([n, t, t + dt.timedelta(seconds=70), "anonymous", None, words[int(r["score"]) - 1], department, *own, r["comment"] or None])
     return book
 
 

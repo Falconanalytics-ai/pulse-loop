@@ -1,0 +1,14 @@
+{
+  "note": "Written for this project in plain words. These are not a tested or licensed survey scale, so don't compare the scores with outside benchmarks.",
+  "categories": [
+    {"name": "Engagement", "about": "Do people care about the work and want to stay?", "questions": ["I feel proud of the work I do here.", "I see myself still working here in a year.", "My work gives me a sense of achievement."]},
+    {"name": "Collaboration", "about": "Do teams help each other get things done?", "questions": ["Teams I depend on respond when I need them.", "People here share information that helps me do my job.", "It is clear who decides when several teams are involved."]},
+    {"name": "Manager support", "about": "Do people get what they need from their manager?", "questions": ["My manager gives me feedback I can use.", "My manager listens when I raise a problem.", "I know what my manager expects of me."]},
+    {"name": "Focus time", "about": "Is there room to do the actual work?", "questions": ["I have enough uninterrupted time to do my best work.", "The meetings I attend are worth the time.", "Priorities stay steady long enough to finish what I start."]},
+    {"name": "Workload", "about": "Is the amount of work sustainable?", "questions": ["My workload is manageable.", "I can switch off from work at the end of the day.", "My team has enough people for the work we are given."]},
+    {"name": "Growth", "about": "Can people learn here?", "questions": ["I am learning things here that help my career.", "I can see a next step for me at this company.", "I get time to build new skills."]},
+    {"name": "Speaking up", "about": "Is it safe to say what you think?", "questions": ["I can disagree with my team without it being held against me.", "When something goes wrong, we look for the cause before we look for blame.", "My ideas are taken seriously here."]},
+    {"name": "Communication", "about": "Do people understand what is going on?", "questions": ["I understand why the company makes the decisions it does.", "I hear about changes before they affect my work.", "I understand how my work supports the company's goals."]}
+  ],
+  "open_questions": ["What is one thing we should change?", "What most gets in the way of doing your best work?", "What is working well that we should keep?"]
+}

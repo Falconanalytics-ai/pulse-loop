@@ -44,5 +44,8 @@ def table(path, known):
         sys.exit("The file is empty.")
     score = lambda r: (sum(plain(c) in known for c in r), sum(bool(c) for c in r))   # noqa: E731
     top = max(range(min(15, len(data))), key=lambda i: (score(data[i]), -i))
-    headers = data[top]
+    headers, seen = [], {}
+    for h in data[top]:                                             # two columns can share a heading, so number the repeats
+        seen[h] = seen.get(h, 0) + 1
+        headers.append(f"{h} ({seen[h]})" if h and seen[h] > 1 else h)
     return headers, [dict(zip(headers, r + [""] * (len(headers) - len(r)))) for r in data[top + 1:]]

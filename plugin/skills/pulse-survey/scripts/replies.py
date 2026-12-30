@@ -1,6 +1,6 @@
 """Turn the form's replies into results that are safe to share.
 
-    python replies.py clean responses.xlsx --roster work/roster.json --out work/replies.json
+    python replies.py clean responses.xlsx --plan work/plan.json --roster work/roster.json --out work/replies.json
     python replies.py report work/themes.json --replies work/replies.json --roster work/roster.json --out pulse-results.html
 
 clean   removes names, sets serious and self-identifying comments aside, and prints the comments to read
@@ -42,6 +42,32 @@ def share(values, test):
     return sum(bool(test(v)) for v in filled) / len(filled) if filled else 0
 
 
+def same(header, question):
+    """Forms may number a repeated question, as in 'My workload is manageable.2' or '... (2)'."""
+    return re.sub(r"\s*\d+$", "", plain(header)) == re.sub(r"\s*\d+$", "", plain(question))
+
+
+def from_plan(plan, headers):
+    """Match columns to the questions HR approved. A question asked in two sections has two columns."""
+    questions = [{**q, "columns": [h for h in headers if same(h, q["text"])], "scores": []} for q in plan["questions"]]
+    if lost := [q["text"] for q in questions if not q["columns"]]:
+        sys.exit(f"These approved questions are not in the file, so the wording on the form may have changed: {'; '.join(lost)}. "
+                 f"Columns in the file: {'; '.join(headers)}")
+    comment = next((h for h in headers if same(h, plan.get("open_question") or "-")), None)
+    if plan.get("open_question") and not comment:
+        sys.exit(f"The approved open question is not in the file: {plan['open_question']}. Columns in the file: {'; '.join(headers)}")
+    return questions, comment
+
+
+def from_looks(headers, values):
+    """No plan, so go by what the answers look like: scores from 1 to 5, and the longest text."""
+    scored = [h for h in headers if share(values[h], lambda v: as_score(v) and len(v) < 40) >= 0.8]
+    if not scored:
+        sys.exit(f"No column with 1 to 5 scores found. Questions in the file: {', '.join(headers)}")
+    return ([{"text": h, "for": "everyone", "columns": [h], "scores": []} for h in scored],
+            max((h for h in headers if h not in scored), key=lambda h: sum(map(len, values[h])), default=None))
+
+
 def clean(a):
     roster = json.loads(Path(a.roster).read_text("utf-8"))
     headers, records = table(a.file, {"id", "start time", "completion time", "timestamp", "email", "name"})
@@ -51,46 +77,50 @@ def clean(a):
     if named and not a.ignore_names:
         sys.exit(f"STOP. The form recorded who replied (column: {', '.join(named)}). If employees were told it wouldn't, tell HR before going "
                  "any further. To go on without using those columns, HR has to agree, then add --ignore-names.")
-    asked = [h for h in values if not re.search(f"{ABOUT_PERSON}|{ABOUT_FORM}", plain(h)) and not plain(h).startswith("points ") and not plain(h).startswith("feedback ")]
+    asked = [h for h in values if not re.search(f"{ABOUT_PERSON}|{ABOUT_FORM}", plain(h)) and not plain(h).startswith(("points ", "feedback "))]
     choices = {*roster["choices"], OTHER, SKIP}
     department = max(asked, key=lambda h: share(values[h], choices.__contains__), default=None)
     if department and share(values[department], choices.__contains__) < 0.5:
         department = None
     rest = [h for h in asked if h != department]
-    score = max(rest, key=lambda h: share(values[h], lambda v: as_score(v) and len(v) < 40), default=None)
-    if not score or share(values[score], lambda v: as_score(v) and len(v) < 40) < 0.8:
-        sys.exit(f"No column with 1 to 5 scores found. Questions in the file: {', '.join(asked)}")
-    comment = max((h for h in rest if h != score), key=lambda h: sum(map(len, values[h])), default=None)
+    questions, comment = from_plan(json.loads(Path(a.plan).read_text("utf-8")), rest) if a.plan else from_looks(rest, values)
 
-    scores, comments, aside = [], [], {"urgent": [], "hold": []}
+    comments, aside, replied = [], {"urgent": [], "hold": []}, []
     for n, r in enumerate(records, 1):
-        if as_score(r[score]):
-            scores.append([r[department] if department and r[department] in choices else SKIP, as_score(r[score])])
+        where = r[department] if department and r[department] in choices else SKIP
+        replied.append(where)
+        for q in questions:
+            if score := next((as_score(r[h]) for h in q["columns"] if as_score(r[h])), None):
+                q["scores"].append([where, score])
         if comment and r[comment]:
             kind, text = screen(r[comment], roster["names"])
             comments.append(text) if kind == "ok" else aside[kind].append(n)
     random.shuffle(comments)                                        # so an id says nothing about when it came in
     ids = {f"c{i}": t for i, t in enumerate(comments, 1)}
     Path(a.out).parent.mkdir(parents=True, exist_ok=True)
-    Path(a.out).write_text(json.dumps({"question": score, "open_question": comment, "scores": scores, "comments": ids,
+    for q in questions:
+        random.shuffle(q["scores"])                                 # so one person's answers can't be lined up
+    Path(a.out).write_text(json.dumps({"questions": [{k: q[k] for k in ("text", "for", "scores")} for q in questions],
+                                       "open_question": comment, "replied": Counter(replied), "comments": ids,
                                        "aside": {k: len(v) for k, v in aside.items()}}, ensure_ascii=False), "utf-8")
-    heads, got = roster["choices"], Counter(d for d, _ in scores)
+    heads, got = roster["choices"], Counter(replied)
     print(json.dumps({
-        "replies": len(scores), "people_invited": roster["people"],
-        "enough_to_report": len(scores) >= MIN,
+        "replies": len(replied), "people_invited": roster["people"],
+        "enough_to_report": len(replied) >= MIN,
+        "answers_per_question": {q["text"]: len(q["scores"]) for q in questions},
         "warning": [f"{d} has more replies than people, so some may have answered twice" for d in got if d in heads and got[d] > heads[d]],
         "serious_comments_for_HR_to_read_in_the_form": {"reply_numbers": aside["urgent"], "note": "Reply 1 is the first row under the headings."},
         "set_aside_because_they_identify_someone": len(aside["hold"]), "comments": ids}, indent=2, ensure_ascii=False))
 
 
-def stands_out(groups, shown):
+def stands_out(groups, shown, compared=None):
     """Departments that differ from everyone else by more than chance would explain.
 
     Small gaps between averages are mostly luck. The bar rises with the number of departments compared,
     because the more you look at, the more likely one looks odd by accident.
     """
     from statistics import NormalDist, mean, variance
-    bar, found = NormalDist().inv_cdf(1 - 0.025 / max(len(shown), 1)), []
+    bar, found = NormalDist().inv_cdf(1 - 0.025 / max(compared or len(shown), 1)), []
     for g in shown:
         mine, rest = groups[g], [s for d, v in groups.items() if d != g for s in v]
         if len(mine) < 10 or len(rest) < 10:                        # too few to say anything
@@ -122,44 +152,81 @@ def draft_problems(draft, roster, comments):
     return found
 
 
+def question_block(q):
+    """One question as a bar: how many disagree, are in the middle, and agree."""
+    e, scores = html.escape, [s for _, s in q["scores"]]
+    who = "Everyone" if q["for"] == "everyone" else "Asked in " + ", ".join(q["for"])
+    head = f"<li><p class=t><b>{e(q['text'])}</b></p><p class=w>{e(who)}. "
+    if len(scores) < MIN:
+        return head + f"Hidden, because fewer than {MIN} people answered.</p></li>"
+    parts = [("no", "Disagree", sum(s < 3 for s in scores)), ("mid", "Neither", sum(s == 3 for s in scores)), ("yes", "Agree", sum(s > 3 for s in scores))]
+    bar = "".join(f"<span class={c} style='flex:{n}' title='{label}: {n}'></span>" for c, label, n in parts if n)
+    words = "".join(f"<span><i class={c}></i>{label} {n / len(scores):.0%}</span>" for c, label, n in parts)
+    return head + f"{len(scores)} answers, average {sum(scores) / len(scores):.1f} out of 5</p><div class=bar>{bar}</div><p class=k>{words}</p></li>"
+
+
+def department_table(shared, replied, heads):
+    """Averages by department, for the questions everyone got. Returns the table and a line on real gaps."""
+    if not shared:
+        return "", "No question went to everyone, so departments can't be compared."
+    e, found, cells, scored = html.escape, [], {}, {}
+    for q in shared:
+        groups = {}
+        for d, s in q["scores"]:
+            groups.setdefault(d, []).append(s)
+        cells[q["text"]] = {r["group"]: r for r in hide_small(groups)} if groups else {}
+        scored[q["text"]] = groups
+    # A department hidden for one question is hidden for all of them, or the gaps would give it away.
+    clear = [d for d in replied if all((c := cells[q["text"]].get(d)) and c["people"] for q in shared)]
+    shown = [d for d in clear if d != SKIP]
+    for q in shared:
+        found += [f"{g} scores {'higher' if m > o else 'lower'} than everyone else on \u201c{q['text']}\u201d: {m:.1f} against {o:.1f}, more than chance would explain."
+                  for g, m, o in stands_out(scored[q["text"]], shown, len(shown) * len(shared))]
+    visible = {r["group"]: r["people"] for r in hide_small({d: [1] * n for d, n in replied.items()})}
+    head = "".join(f"<th>{e(q['text'])}</th>" for q in shared)
+    body = ""
+    for d in sorted(replied):
+        if d not in clear or not visible[d]:
+            body += f"<tr><th scope=row>{e(d)}</th><td colspan={len(shared) + 1}>Hidden to protect a small group</td></tr>"
+        else:
+            count = f"{visible[d]} of {heads[d]}" if visible[d] <= heads.get(d, 0) else str(visible[d])
+            body += f"<tr><th scope=row>{e(d)}</th>" + "".join(f"<td>{cells[q['text']][d]['score']:.1f}</td>" for q in shared) + f"<td>{count}</td></tr>"
+    return (f"<div class=scroll><table><thead><tr><th>Department</th>{head}<th>Replied</th></tr></thead><tbody>{body}</tbody></table></div>",
+            " ".join(found) or "No department clearly differs from the rest. Small gaps here are likely to be chance.")
+
+
 def report(a):
     roster, data = (json.loads(Path(p).read_text("utf-8")) for p in (a.roster, a.replies))
     draft, comments = json.loads(Path(a.themes).read_text("utf-8")), data["comments"]
-    if len(data["scores"]) < MIN:
-        sys.exit(f"Only {len(data['scores'])} people replied. Nothing can be shown for fewer than {MIN}.")
+    total = sum(data["replied"].values())
+    if total < MIN:
+        sys.exit(f"Only {total} people replied. Nothing can be shown for fewer than {MIN}.")
     if problems := draft_problems(draft, roster, comments):
         sys.exit("NOT WRITTEN. Fix the themes and run this again:\n" + "\n".join(f"- {p}" for p in problems))
 
-    groups = {}
-    for d, s in data["scores"]:
-        groups.setdefault(d, []).append(s)
-    everyone, e = [s for _, s in data["scores"]], html.escape
+    e = html.escape
     themes = sorted(draft["themes"], key=lambda t: -len(t["comment_ids"]))
     top = max((len(t["comment_ids"]) for t in themes), default=1)
     bars = "".join(f"<li><p class=t><b>{e(t['title'])}</b><b>{len(t['comment_ids'])}</b></p><i style='width:{100 * len(t['comment_ids']) / top:.0f}%'></i>"
                    f"<p>{e(t['summary'])}</p></li>" for t in themes) or f"<li><p>No theme was raised by {MIN} or more people.</p></li>"
-    heads, rows = roster["choices"], hide_small(groups)
-    replied = lambda r: f"{r['people']} of {heads[r['group']]}" if r["people"] <= heads.get(r["group"], 0) else f"{r['people']}"   # noqa: E731
-    table_rows = "".join(f"<tr><th scope=row>{e(r['group'])}</th><td>{r['score']:.1f}</td><td>{replied(r)}</td></tr>" if r["people"] else
-                         f"<tr><th scope=row>{e(r['group'])}</th><td colspan=2>Hidden to protect a small group</td></tr>" for r in rows)
-    spread = Counter(everyone)
-    columns = "".join(f"<div><b>{spread[n]}</b><i style='height:{100 * spread[n] / max(spread.values()):.0f}px'></i><span>{n}</span></div>" for n in range(1, 6))
+    shared = [q for q in data["questions"] if q["for"] == "everyone"]
+    question_rows = "".join(question_block(q) for q in shared + [q for q in data["questions"] if q["for"] != "everyone"])
+    table_html, gaps = department_table(shared, data["replied"], roster["choices"])
     aside = data["aside"]["urgent"] + data["aside"]["hold"]
-    n, agree, disagree = len(everyone), spread[4] + spread[5], spread[1] + spread[2]
-    odd = stands_out(groups, [r["group"] for r in rows if r["people"] and r["group"] != SKIP])
-    gap = " ".join(f"{g} scores {'higher' if m > o else 'lower'} than everyone else: {m:.1f} against {o:.1f}, more than chance would explain." for g, m, o in odd) \
-        or "No department clearly differs from the rest. Small gaps here are likely to be chance."
     merged = roster.get("merged", [])
     about = f"{OTHER} combines {' and '.join([', '.join(merged[:-1]), merged[-1]] if len(merged) > 1 else merged)}, so no small department stands out." if merged else ""
-    figures = [(f"{agree / n:.0%}", f"agree. {disagree / n:.0%} disagree, {spread[3] / n:.0%} neither"), (f"{len(everyone) / roster['people']:.0%}", f"replied, {len(everyone):,} of {roster['people']:,} people"),
-               (f"{sum(everyone) / n:.1f}", "average out of 5")]
+    figures = [(f"{total / roster['people']:.0%}", f"replied, {total:,} of {roster['people']:,} people"), (str(len(comments)), "comments read")]
+    lead = (shared or data["questions"])[0]
+    if len(lead["scores"]) >= MIN:
+        agree = sum(s > 3 for _, s in lead["scores"]) / len(lead["scores"])
+        figures.insert(0, (f"{agree:.0%}", f"agree: {lead['text']}"))
     page = (Path(__file__).parent / "results.html").read_text("utf-8")
-    for key, value in {"HEADLINE": e(draft["headline"]), "LABEL": f"<p class=l>{e(a.label)}</p>" if a.label else "", "QUESTION": e(data["question"]), "OPEN": e(data["open_question"] or ""), "THEMES": bars,
-                       "ROWS": table_rows, "COLUMNS": columns, "FIGURES": "".join(f"<div><b>{v}</b><span>{l}</span></div>" for v, l in figures),
-                       "GAP": e(gap), "ABOUT": e(about),
+    for key, value in {"HEADLINE": e(draft["headline"]), "LABEL": f"<p class=l>{e(a.label)}</p>" if a.label else "", "QUESTIONS": question_rows, "OPEN": e(data["open_question"] or ""), "THEMES": bars,
+                       "TABLE": table_html, "FIGURES": "".join(f"<div><b>{v}</b><span>{e(l)}</span></div>" for v, l in figures),
+                       "GAP": e(gaps), "ABOUT": e(about) if shared else "",
                        "STATE": "" if a.approved else "<p class=d>Draft. HR has not approved this yet.</p>",
                        "NEXT": f"<section class=n><div><h2>A change to consider</h2><p>{e(draft['next_step'])}</p><p>Suggested by AI, for HR to decide. To see if it helped, ask the same question again later.</p></div></section>" if draft.get("next_step") else "",
-                       "NOTE": (f"Only {len(comments)} of {n} replies had a comment we could use, so themes show what came up, not how common it is. " if len(comments) < n / 2 else "")
+                       "NOTE": (f"Only {len(comments)} of {total} replies had a comment we could use, so themes show what came up, not how common it is. " if len(comments) < total / 2 else "")
                                + f"Themes count comments, and one comment can support more than one theme. Nothing is shown for fewer than {MIN} people. "
                                + (f"{aside} comment{'s were' if aside > 1 else ' was'} left out because of what {'they' if aside > 1 else 'it'} contained. " if aside else "")
                                + ("Themes were written with AI and approved by HR." if a.approved else "Themes were written with AI.")}.items():
@@ -173,6 +240,7 @@ def main():
     sub = p.add_subparsers(dest="command", required=True)
     c, r = sub.add_parser("clean"), sub.add_parser("report")
     c.add_argument("file")
+    c.add_argument("--plan", help="the approved work/plan.json, so each column is matched to its question")
     c.add_argument("--ignore-names", action="store_true")
     r.add_argument("themes")
     r.add_argument("--label", default="", help="a line above the headline, such as: Sample from a made-up company")
