@@ -1,0 +1,10 @@
+# The rules a company should agree before sending anything. Change them here, not in the code.
+min_group: 5          # never show a score, a theme or an answer built on fewer people than this
+max_questions: 2      # one score question and one open question keeps it to under a minute
+max_tries: 3          # how often the AI may correct its own draft before a person takes over
+
+# Shown to every employee after they reply, not only when something serious is spotted.
+support: "This survey can't act on urgent problems. For harassment, safety or a crisis, contact your HR partner or the employee assistance line directly."
+
+# Employees see this before they answer. Keep it true: the code is written to match it.
+promise: "Confidential, not anonymous. The bot knows whether you replied, so it won't remind you twice. Your name is not saved with your answer, and results are only shown for 5 or more people."

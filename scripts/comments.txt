@@ -1,0 +1,77 @@
+# The made-up comments, sorted by what each is really about. The app never sees these labels.
+# Only evals/run.py uses them, to score search and themes.
+[meetings]
+Back to back calls until 3pm, then I start my actual job.
+My calendar looks like a game of Tetris that I'm losing.
+Too many recurring meetings where I have nothing to add.
+There's a sync for everything and half of them could be an email.
+I get about 25 minutes between meetings, which is not enough to think.
+Daily stand-up turned into a 45 minute status meeting.
+People book over my focus block without asking.
+Every decision needs a call with eight people on it.
+Mornings are my best hours and they're always full of meetings.
+I join calls just in case someone asks me a question.
+Meeting invites land for the same day, so I can't plan anything.
+We have a meeting to prepare for the meeting.
+Interviews and debriefs eat two full afternoons a week.
+My day is chopped into tiny pieces by other people's agendas.
+Nobody declines anything, so the calendar just fills up.
+The weekly review runs over every single time and pushes everything back.
+Time zones mean calls at both ends of the day and nothing useful in the middle.
+I had one free hour yesterday and it was at lunch.
+Priya Nair books a sync every morning and I never get a clear start.
+Status updates could be written down, we don't need to sit through them live.
+Calls get scheduled in the only gap I had left.
+[messages]
+Slack never stops. I lose my train of thought every few minutes.
+If I don't answer a ping in five minutes I get a follow-up ping.
+Too many channels and all of them seem to matter.
+Constant messages asking for quick favours that are not quick.
+Notifications all day. I tried muting them and got told off for being slow.
+The red dot is ruining my concentration.
+Everyone expects an instant reply on chat, even for small stuff.
+People message, then email, then call about the same thing.
+I spend the first hour of the day just catching up on threads.
+Being tagged in conversations that have nothing to do with me.
+Direct messages from people who haven't checked the help page.
+Switching between chat and the document I'm writing, all day long.
+Group chats at 9pm that you feel bad about ignoring.
+It's the pinging. Just constant pinging.
+[priorities]
+Priorities change every week so nothing gets finished.
+We drop everything whenever a senior leader has a new idea.
+I'm told three different things are the number one priority.
+Started two projects this month and both were dropped.
+Urgent requests that turn out not to be urgent.
+Goals were set in January and nobody has mentioned them since.
+We switch direction before we find out if the last thing worked.
+Different leaders ask for different things and I'm in the middle.
+Never sure what I can say no to.
+The roadmap moved again on Tuesday.
+Everything is a priority, which means nothing is.
+Half-finished work piles up because something newer always comes in.
+[workload]
+We're short-staffed and covering two open roles.
+There's simply too much work for the number of people.
+I catch up in the evening because the day is gone.
+The backfill for our open role was cancelled so we split the work.
+Workload is fine some weeks and impossible in others.
+I do my own job and most of the job of the person who left.
+Quarter end takes over everything for three weeks.
+I can focus, I just have twice as much to focus on as I can do.
+Skipping lunch is normal here now.
+[noise]
+The office is loud on the days we have to be in.
+Sales calls right behind my desk, the noise is hard to block out.
+No quiet rooms free after 10am.
+[fine]
+Honestly it's been better since the reorganisation settled.
+I work from home on Fridays and that's when I get things done.
+No complaints, my manager protects our time.
+Nothing really. I'm good at blocking out what I need.
+It depends on the week but mostly fine.
+I like how my group does quiet Wednesdays.
+[held back]
+I'm the only payroll analyst here so I can never switch off.
+One person keeps threatening to have me fired if I don't answer at night.
+I'm the newest on the team and still learning what matters.

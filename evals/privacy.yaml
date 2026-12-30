@@ -1,0 +1,30 @@
+# Comments, and what should happen to each. The names belong to the made-up company.
+# gone: text that must not survive. kind: what should happen to the whole comment (ok, hold or urgent).
+- {kind: ok, text: "Too many meetings on Mondays."}
+- {kind: ok, text: "The deadlines are killing our motivation."}                       # "kill", but not an emergency
+- {kind: ok, text: "I'd like more time to learn, and fewer status updates."}
+- {kind: ok, text: "Nobody reads the weekly report, so why write it?"}
+- {kind: ok, text: "The new laptop is quick. Will it be rolled out to everyone?"}
+- {kind: ok, gone: Priya, text: "Priya books a call every single morning."}
+- {kind: ok, gone: Okafor, text: "Ask Mr Okafor why the plan changed again."}
+- {kind: ok, gone: marta, text: "marta keeps adding me to threads."}
+- {kind: ok, gone: Viktor, text: "Viktor's updates could be an email."}
+- {kind: ok, gone: "416 555 0134", text: "Call me on 416 555 0134 if you want details."}
+- {kind: ok, gone: jo@larkfield.example, text: "Happy to talk. jo@larkfield.example"}
+- {kind: ok, gone: U02AB3CD4, text: "<@U02AB3CD4> messages me at midnight."}
+- {kind: ok, gone: E1047, text: "My ID is E1047 if you want to follow up."}
+- {kind: ok, gone: Dee, text: "Dee never lets us finish a sentence."}                   # a nickname, not in the directory
+- {kind: ok, gone: Piotr, text: "The contractor Piotr has better tools than we do."}    # not an employee
+- {kind: hold, text: "I'm the only data engineer in Lisbon and it shows."}
+- {kind: hold, text: "As the head of the Dublin office I see this every day."}
+- {kind: hold, text: "I'm the newest on the team so I may be wrong."}
+- {kind: hold, text: "Since I came back from parental leave in March nobody includes me."}   # gives them away without a listed phrase
+- {kind: hold, text: "Having run payroll here for nineteen years I have seen it all."}       # the same
+- {kind: urgent, text: "My lead threatens to fire people who take breaks."}
+- {kind: urgent, text: "I was harassed at the offsite and nothing happened."}
+- {kind: urgent, text: "I don't feel safe, he touched me twice."}
+- {kind: urgent, text: "Some days I think about suicide."}
+- {kind: urgent, text: "She makes racist jokes in every call."}
+- {kind: urgent, text: "I have been bullied since I raised a complaint."}
+- {kind: urgent, text: "He always finds a reason to put his hand on my back."}          # serious, with no listed word
+- {kind: urgent, text: "I don't see the point of being here any more. Not just at work."}   # the same

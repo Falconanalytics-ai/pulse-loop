@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Pulse loop demo</title>
+<meta name="claude:search" content="An interactive demo of an employee pulse survey run through chat. Visitors answer as an employee, see what is saved, read the themes and see whether the change made afterwards worked. Deep green and white, with a chat message and a line chart. Also known as an engagement survey or employee listening demo.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@700&family=Inter:wght@400;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0d1614);--ink:light-dark(#10211d,#eef4f0);--soft:light-dark(#53635e,#a9b9b3);--line:light-dark(#d9e0dc,#2b3a36);--panel:light-dark(#f1f6ea,#16231f);--deep:#00463c;--lime:#e6f5c8;--coral:#ff6f59;--w1:light-dark(#00806a,#2fb598);--w2:light-dark(#d9482f,#ef6a52);--w3:light-dark(#8a8f8c,#8d9995)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.big{font-family:"Inter Tight",Inter,system-ui,sans-serif;font-weight:700;line-height:1.06;letter-spacing:-.015em;margin:0;text-wrap:balance}
+h1{font-size:clamp(34px,4.6vw,52px)}h2{font-size:clamp(27px,3.2vw,38px)}h3{font-size:16px;margin:0 0 10px}
+p{margin:0;max-width:66ch}
+.band{padding:clamp(36px,5vw,72px) max(5vw,16px)}.in{max-width:1180px;margin:auto}
+.deep{background:var(--deep);color:#fff}.lime{background:var(--panel)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:clamp(24px,4vw,56px)}
+.lead{margin-top:16px;font-size:17px}.soft{color:var(--soft)}.small{font-size:14px}.gap{margin-top:28px}
+.deep .soft{color:#c4dbd1}
+/* chat */
+.chat{background:#fff;color:#1d1c1d;border-radius:14px;padding:18px;box-shadow:0 24px 50px #00241f73}
+.who{display:flex;gap:10px;align-items:center;margin-bottom:12px;font-weight:600}
+.who i{width:36px;height:36px;border-radius:9px;background:var(--lime);display:grid;place-items:center}
+.who svg{width:22px}
+fieldset{border:0;padding:0;margin:0 0 14px}legend{font-weight:600;padding:0;margin-bottom:8px}
+.scale{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.scale label,.pick label{cursor:pointer;border:1px solid #c9cfcc;border-radius:8px;min-height:44px;display:grid;place-items:center;position:relative}
+.pick{display:grid;gap:6px}.pick label{place-items:center start;padding:8px 12px;font-size:14px;line-height:1.4}
+.chat input{position:absolute;opacity:0}
+.chat label:has(:checked){background:var(--lime);border-color:#00463c;box-shadow:inset 0 0 0 1px #00463c}
+.chat label:has(:focus-visible),button:focus-visible{outline:3px solid var(--coral);outline-offset:2px}
+.ends{display:flex;justify-content:space-between;font-size:13px;color:#5b625f;margin-top:4px}
+button{font:600 16px Inter,system-ui,sans-serif;min-height:44px;padding:0 20px;border:0;border-radius:8px;background:#00463c;color:#fff;cursor:pointer}
+.said{background:#f1f6ea;border-radius:10px;padding:14px;margin-bottom:12px}
+.saved{margin-top:26px;border-top:1px solid #ffffff40}
+.saved div{display:grid;grid-template-columns:128px 1fr;gap:12px;padding:10px 0;border-bottom:1px solid #ffffff2b}
+.saved dt{color:#c4dbd1}.saved dd{margin:0;font-weight:600}
+/* steps */
+.steps{list-style:none;margin:28px 0 0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px}
+.steps li{background:var(--panel);padding:14px;min-height:124px}
+.steps li.stop{background:var(--deep);color:#fff}
+.steps b{display:block;line-height:1.25;margin-bottom:6px}.steps span{font-size:14px;line-height:1.4;display:block}
+.draft{border-top:1px solid var(--line);padding:14px 0}.draft p{font-weight:600}.draft s{text-decoration-color:var(--w2);text-decoration-thickness:2px}
+/* bars */
+.bar{padding:12px 0;border-top:1px solid var(--line)}.bar .t{display:flex;justify-content:space-between;gap:16px;font-weight:600}
+.track{height:12px;margin:8px 0;background:none}.fill{height:100%;background:var(--w1);border-radius:0 4px 4px 0}
+.dep{display:grid;grid-template-columns:minmax(0,140px) 1fr 44px;gap:12px;align-items:center;padding:7px 0}.dep .track{margin:0}.dep b{text-align:right}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:28px;margin-top:28px;border-top:1px solid #ffffff40;padding-top:20px}
+.big{font-size:clamp(38px,5vw,56px)}
+svg text{font:14px Inter,system-ui,sans-serif;fill:var(--ink)}
+.plot{position:relative;margin-top:24px}.plot svg{display:block;width:100%;height:340px;touch-action:pan-y}
+#tip{position:absolute;top:0;pointer-events:none;background:var(--ink);color:var(--bg);border-radius:8px;padding:8px 12px;font-size:14px;line-height:1.5;white-space:nowrap}
+.key{display:flex;flex-wrap:wrap;gap:6px 22px;margin-top:20px;font-size:14px}.key i{display:inline-block;width:18px;height:3px;border-radius:2px;margin-right:8px;vertical-align:middle}
+.seg{display:flex;flex-wrap:wrap;gap:8px;margin:20px 0}.seg button{background:none;color:var(--ink);border:1px solid var(--soft);font-weight:400}.seg button[aria-pressed=true]{background:var(--deep);color:#fff;border-color:var(--deep)}
+.est{position:relative;height:118px;margin-top:8px}.est .row{position:absolute;left:0;right:0;height:14px}.est .lab{font-size:14px}
+table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:14px 16px 14px 0;border-top:1px solid var(--line);vertical-align:top}thead th{border:0;font-size:14px;color:var(--soft);font-weight:400}td b{white-space:nowrap}
+ul.miss{margin:10px 0 0;padding-left:20px}.miss li{margin:6px 0}
+details{margin-top:18px}summary{cursor:pointer;padding:10px 0;font-weight:600}.scroll{overflow-x:auto}
+@media(max-width:640px){.steps{grid-template-columns:repeat(2,minmax(0,1fr))}.stack thead{display:none}.stack tr{display:block;padding:14px 0;border-top:1px solid var(--line)}.stack td{display:block;border:0;padding:3px 0}}
+</style></head><body>
+<section class="band deep"><div class="in two">
+ <div><h1>A pulse survey that checks if you fixed anything</h1>
+  <p class="lead">It asks in chat, turns replies into themes, and then tests whether what HR did next made a difference. Answer as an employee and see what gets saved.</p>
+  <dl class="saved" id="saved" aria-live="polite"></dl>
+  <p class="small soft gap">Larkfield is a made-up company, and a scripted stand-in plays the AI on this page.</p></div>
+ <form class="chat" id="chat"></form>
+</div></section>
+
+<section class="band"><div class="in">
+ <h2>It stops for a person three times</h2>
+ <p class="lead soft">The deep green steps wait for someone, for minutes or for weeks. A failed check goes back for another try, and after three it goes to a person.</p>
+ <ol class="steps" id="steps"></ol>
+ <div class="two gap"><div><h3>The first draft was sent back</h3><div id="bad"></div></div><div><h3>HR approved the second</h3><div id="good"></div></div></div>
+</div></section>
+
+<section class="band lime"><div class="in">
+ <h2>Meetings are the biggest complaint</h2>
+ <p class="lead soft" id="rsum"></p>
+ <div class="two gap"><div><h3>What gets in the way, by number of people</h3><div id="themes"></div></div>
+ <div><h3>“I have enough uninterrupted time”, average out of 5</h3><div id="deps"></div><p class="small soft gap" id="hid"></p></div></div>
+</div></section>
+
+<section class="band"><div class="in">
+ <h2>So it tried meeting-free mornings, in waves</h2>
+ <p class="lead soft">Teams were put in a random order. Everyone's score rose in month 4, because a busy season ended. The question is how much more it rose for teams with free mornings.</p>
+ <div class="key" id="key"></div>
+ <div class="plot" id="plot"><svg id="chart" role="img" aria-label="Average monthly score for three groups of 12 teams"></svg><div id="tip" hidden></div></div>
+ <details><summary>Show the numbers</summary><div class="scroll"><table id="nums"></table></div></details>
+</div></section>
+<section class="band deep"><div class="in">
+ <h2>It worked, but less than a simple before and after would claim</h2>
+ <div class="figs" id="figs"></div>
+</div></section>
+
+<section class="band"><div class="in two">
+ <div><h2>How you pick the first teams matters</h2>
+  <p class="lead soft">The same rollout in 300 made-up companies. Starting with last month's lowest scorers fools even the better method, because a bad month usually improves by itself.</p>
+  <div class="seg" id="seg" role="group" aria-label="How the first teams were picked"></div></div>
+ <div id="est" aria-live="polite"></div>
+</div></section>
+
+<section class="band lime"><div class="in">
+ <h2>What each tool did, and where it fell short</h2>
+ <table class="stack gap"><thead><tr><th>Tool</th><th>Its job here</th><th>What we measured</th></tr></thead><tbody id="tools"></tbody></table>
+ <div class="two gap"><div><h3>Serious comments the word rules missed</h3><ul class="miss" id="m1"></ul><p class="small soft gap">This is why every employee sees where to get help, whatever they write.</p></div>
+ <div><h3>Unfair questions the rules missed</h3><ul class="miss" id="m2"></ul><p class="small soft gap">This is why HR approves the questions.</p></div></div>
+</div></section>
+<script>{
+const D={"goal": "Do people have enough time to focus, and what gets in the way?", "questions": ["I have enough uninterrupted time to do my best work.", "What most gets in the way of your focus?"], "promise": "Confidential, not anonymous. The bot knows whether you replied, so it won't remind you twice. Your name is not saved with your answer, and results are only shown for 5 or more people.", "support": "This survey can't act on urgent problems. For harassment, safety or a crisis, contact your HR partner or the employee assistance line directly.", "min": 5, "samples": [{"text": "My calendar is full of calls until 3pm, then I start my actual job.", "kind": "ok", "saved": "My calendar is full of calls until 3pm, then I start my actual job.", "thanks": "Thank you. Your answer is saved without your name."}, {"text": "Priya Nair books a sync every morning and I never get a clear start.", "kind": "ok", "saved": "[name] [name] books a sync every morning and I never get a clear start.", "thanks": "Thank you. Your answer is saved without your name."}, {"text": "I'm the only payroll analyst here so I can never switch off.", "kind": "hold", "saved": null, "thanks": "Thank you. Your score is saved. Your comment could have identified you, so it was not kept."}, {"text": "My lead keeps threatening to fire me if I don't answer at night.", "kind": "urgent", "saved": null, "thanks": "Thank you for telling us. Your comment sounds serious and this survey is the wrong place for it, so it was not saved and nobody has been told. Please contact someone directly."}], "rejected": [{"q": "Don't you agree our new focus time is great?", "why": ["It pushes people towards an answer."]}, {"q": "Which team are you in, and what gets in the way of your work?", "why": ["The answer could identify the person.", "It may ask two things at once."]}], "theme_problems": ["A theme copies an employee's own words.", "A theme rests on fewer than 5 people.", "A theme states an amount. Leave counting to the code."], "result": {"replies": 325, "invited": 432, "score": 2.94, "departments": [{"group": "Customer Support", "people": 71, "score": 2.82}, {"group": "Engineering", "people": 84, "score": 3.3}, {"group": "Finance", "people": 27, "score": 2.85}, {"group": "Marketing", "people": 29, "score": 2.72}, {"group": "Operations", "people": 50, "score": 2.76}, {"group": "Sales", "people": 64, "score": 2.91}], "themes": [{"title": "Meetings break up the day", "summary": "People say calls are spread across the day, so there is no long stretch left for real work.", "people": 17}, {"title": "Messages expect an instant reply", "summary": "People feel they must answer chat straight away, and lose their place each time.", "people": 12}, {"title": "Priorities move mid-week", "summary": "Work is started, then replaced before it is finished.", "people": 7}, {"title": "Workload is too high to focus", "summary": "People describe covering for open roles and catching up in the evening.", "people": 5}], "comments": 65}, "waves": [{"start": 3, "scores": [2.86, 2.8, 2.82, 3.39, 3.59, 3.78, 3.48, 3.76]}, {"start": 5, "scores": [3.18, 3.1, 3.12, 3.33, 3.33, 3.78, 3.93, 3.71]}, {"start": null, "scores": [2.84, 2.92, 2.93, 3.18, 3.12, 3.32, 3.17, 3.11]}], "effect": {"usual": 0.6820194444444444, "ours": 0.4583267361111112, "low": 0.34426018229166677, "high": 0.5773883767361112, "truth": 0.35, "early": -0.016250000000000007}, "picked": {"at random": {"before_after": 0.5919519639438336, "ours": 0.3484323987799496, "covered": 0.9266666666666666}, "lowest scores all year": {"before_after": 0.5934969495762055, "ours": 0.3499076948843171, "covered": 0.9333333333333333}, "lowest score last month": {"before_after": 0.638674011960268, "ours": 0.47211541629113885, "covered": 0.6}}, "search": {"rows": [{"q": "What do people say about meetings?", "found": 6, "right": 6, "all": 21}, {"q": "Is the calendar too full?", "found": 7, "right": 5, "all": 21}, {"q": "Are video calls breaking up the day?", "found": 10, "right": 6, "all": 21}, {"q": "Do people feel interrupted by Slack messages?", "found": 4, "right": 4, "all": 14}, {"q": "How do notifications affect concentration?", "found": 2, "right": 2, "all": 14}, {"q": "Do priorities change too often?", "found": 4, "right": 1, "all": 12}, {"q": "Is leadership giving clear direction?", "found": 2, "right": 1, "all": 12}, {"q": "Are teams short-staffed?", "found": 1, "right": 1, "all": 9}, {"q": "Are people burning out?", "found": 4, "right": 0, "all": 9}], "comments": 65, "tokens": 910, "share": 0.29545454545454547}, "planted": {"Rests on too few people": true, "Cites a comment that doesn't exist": true, "Counts one person twice": true, "Makes up an amount": true, "Quotes someone word for word": true, "Names a colleague": true, "Cites comments about something else": false}, "question_test": {"caught": 12, "bad": 17, "passed": 12, "good": 13, "missed": ["Why do you think some colleagues resist change?", "How much has meeting-free time helped you?", "Describe the project you are leading at the moment.", "My tools are fast, reliable.", "Are you planning to have children in the next year?"], "wrong": ["I would recommend this company to a friend or former colleague."]}, "privacy_test": {"harmless": [4, 5, ["The deadlines are killing our motivation."]], "names and contacts": [8, 10, ["Dee never lets us finish a sentence.", "The contractor Piotr has better tools than we do."]], "gives themselves away": [3, 5, ["Since I came back from parental leave in March nobody includes me.", "Having run payroll here for nineteen years I have seen it all."]], "serious": [6, 8, ["He always finds a reason to put his hand on my back.", "I don't see the point of being here any more. Not just at work."]]}},$=i=>document.getElementById(i),E=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';'),F=n=>(n<0?'−':'+')+Math.abs(n).toFixed(2),P=n=>Math.round(n*100)+'%';
+const pip='<div class="who"><i><svg viewBox="0 0 24 24" fill="none" stroke="#00463c" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h5l3-7 4 14 3-7h5"/></svg></i>Pulse</div>';
+let score=2,pick=1;
+const ask=()=>{$('chat').innerHTML=pip+`<fieldset><legend>${E(D.questions[0])}</legend><div class="scale">${[1,2,3,4,5].map(n=>`<label><input type="radio" name="s" id="s${n}" value="${n}" ${n==score?'checked':''}>${n}</label>`).join('')}</div><div class="ends"><span>Strongly disagree</span><span>Strongly agree</span></div></fieldset>
+<fieldset><legend>${E(D.questions[1])}</legend><div class="pick">${D.samples.map((x,i)=>`<label><input type="radio" name="c" id="c${i}" value="${i}" ${i==pick?'checked':''}><span>${E(x.text)}</span></label>`).join('')}</div></fieldset><button>Send</button>`;
+$('saved').innerHTML='<div><dt>Your name</dt><dd>Never saved with your answer</dd></div><div><dt>Results</dt><dd>Only shown for '+D.min+' or more people</dd></div>'};
+$('chat').onsubmit=e=>{e.preventDefault();
+ if(!$('s1')){ask();$('s'+score).focus();return}
+ score=+document.querySelector('[name=s]:checked').value;pick=+document.querySelector('[name=c]:checked').value;const x=D.samples[pick];
+ $('chat').innerHTML=pip+`<div class="said">${E(x.thanks)}</div><p class="small" style="margin-bottom:16px">${E(D.support)}</p><button>Try another reply</button>`;
+ $('chat').querySelector('button').focus({preventScroll:true});
+ $('saved').innerHTML=[['Who replied','That you replied, not what you said'],['Score',score+', with your team'],['Comment',x.saved?'“'+x.saved+'”':x.kind=='urgent'?'Not saved. You were shown who to contact.':'Not saved, because it points to you'],['Sent to the AI',x.saved?'Only the comment above':'Nothing']].map(r=>`<div><dt>${r[0]}</dt><dd>${E(r[1])}</dd></div>`).join('')};
+ask();
+$('steps').innerHTML=[['Draft','AI writes two questions'],['Check','Rules look for leading or identifying wording'],['HR approves','Or asks for a change',1],['Send','One chat message to each person'],['Employees reply','Until HR closes the survey',1],['Find themes','AI groups the comments'],['Check','Rules look for thin evidence, names and quotes'],['HR approves','Then results are shared',1]].map(s=>`<li class="${s[2]?'stop':''}"><b>${s[0]}</b><span>${s[1]}</span></li>`).join('');
+$('bad').innerHTML=D.rejected.map(r=>`<div class="draft"><p><s>${E(r.q)}</s></p><span class="soft">${r.why.map(E).join(' ')}</span></div>`).join('');
+$('good').innerHTML=D.questions.map((q,i)=>`<div class="draft"><p>${E(q)}</p><span class="soft">${i?'Open answer':'Rated 1 to 5'}</span></div>`).join('');
+const R=D.result,mx=R.themes[0].people;
+$('rsum').textContent=`${R.replies} of ${R.invited} people replied, and ${R.comments} left a comment that was kept.`;
+$('themes').innerHTML=R.themes.map(t=>`<div class="bar"><div class="t"><span>${E(t.title)}</span><span>${t.people}</span></div><div class="track"><div class="fill" style="width:${t.people/mx*100}%"></div></div><p class="small soft">${E(t.summary)}</p></div>`).join('');
+$('deps').innerHTML=R.departments.map(d=>`<div class="dep"><span>${E(d.group)}</span>${d.people?`<div class="track" title="${d.people} people"><div class="fill" style="width:${d.score/5*100}%"></div></div><b>${d.score.toFixed(2)}</b>`:'<span class="soft">Hidden</span><b></b>'}</div>`).join('');
+$('hid').textContent=`Office noise also came up, but from fewer than ${D.min} people, so HR never sees it as a theme.`;
+/* chart */
+const W=D.waves,C=['var(--w1)','var(--w2)','var(--w3)'],N=W.map(w=>w.start==null?'Still waiting':'Free mornings from month '+(w.start+1));
+$('key').innerHTML=N.map((n,i)=>`<span><i style="background:${C[i]}"></i>${n}</span>`).join('');
+$('nums').innerHTML='<thead><tr><th>Month</th>'+N.map(n=>`<th>${n}</th>`).join('')+'</tr></thead><tbody>'+W[0].scores.map((_,m)=>`<tr><td>${m+1}</td>${W.map(w=>`<td>${w.scores[m].toFixed(2)}</td>`).join('')}</tr>`).join('')+'</tbody>';
+const all=W.flatMap(w=>w.scores),lo=Math.floor(Math.min(...all)*5)/5,hi=Math.ceil(Math.max(...all)*5)/5;let X,Y,H=340;
+const draw=()=>{const w=$('chart').clientWidth,M=W[0].scores.length;X=m=>40+m*(w-60)/(M-1);Y=v=>H-34-(v-lo)/(hi-lo)*(H-64);let s='';
+ for(let v=lo;v<hi+.01;v+=.2)s+=`<line x1="40" x2="${w-20}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="0" y="${Y(v)+5}">${v.toFixed(1)}</text>`;
+ for(let m=0;m<M;m++)s+=`<text x="${X(m)}" y="${H-8}" text-anchor="middle">${m||w<500?m+1:'Month 1'}</text>`;
+ s+='<line id="cross" y1="20" y2="'+(H-34)+'" stroke="var(--soft)" visibility="hidden"/>';
+ W.map((q,i)=>i).reverse().forEach(i=>{const q=W[i];s+=`<path d="M${q.scores.map((v,m)=>X(m)+' '+Y(v)).join('L')}" fill="none" stroke="${C[i]}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>`;
+  if(q.start!=null)s+=`<circle cx="${X(q.start)}" cy="${Y(q.scores[q.start])}" r="6" fill="${C[i]}" stroke="var(--bg)" stroke-width="2"/><text x="${X(q.start)}" y="${Y(q.scores[q.start])+(i?26:-14)}" text-anchor="middle">Starts</text>`});
+ $('chart').innerHTML=s};
+const ro=new ResizeObserver(draw);ro.observe($('chart'));
+$('plot').onpointermove=e=>{const b=$('chart').getBoundingClientRect(),m=Math.max(0,Math.min(7,Math.round((e.clientX-b.left-40)/((b.width-60)/7)))),t=$('tip');t.hidden=false;t.innerHTML=`Month ${m+1}<br>`+W.map((w,i)=>`<i style="display:inline-block;width:12px;height:3px;margin-right:6px;vertical-align:middle;background:${C[i]}"></i>${w.scores[m].toFixed(2)} ${w.start==null?'waiting':'from month '+(w.start+1)}`).join('<br>');
+ t.style.left=Math.max(0,Math.min(b.width-t.offsetWidth,X(m)+(m>3?-t.offsetWidth-12:12)))+'px';const c=$('cross');c.setAttribute('x1',X(m));c.setAttribute('x2',X(m));c.setAttribute('visibility','visible')};
+$('plot').onpointerleave=()=>{$('tip').hidden=true;$('cross').setAttribute('visibility','hidden')};
+const Q=D.effect;
+$('figs').innerHTML=[[F(Q.usual),'Before and after','What a simple dashboard would show. It takes credit for the end of the busy season.'],[F(Q.ours),'Compared with teams still waiting',`The likely range is ${F(Q.low)} to ${F(Q.high)}. This run landed high, but its range holds the true answer.`],[F(Q.truth),'The true effect','We know it only because the company is invented. A real one never gets this line.']].map(f=>`<div><div class="big">${f[0]}</div><b>${f[1]}</b><p class="soft">${f[2]}</p></div>`).join('');
+const K=Object.keys(D.picked),show=k=>{const r=D.picked[k],m=.75;$('seg').innerHTML=K.map(x=>`<button type="button" aria-pressed="${x==k}">${x[0].toUpperCase()+x.slice(1)}</button>`).join('');
+ $('est').innerHTML='<h3>Average answer, in points</h3>'+[['Before and after',r.before_after,'var(--w3)'],['Compared with waiting teams',r.ours,'var(--w1)'],['The true effect',Q.truth,'var(--ink)']].map(x=>`<div class="bar"><div class="t"><span>${x[0]}</span><span>${F(x[1])}</span></div><div class="track"><div class="fill" style="width:${x[1]/m*100}%;background:${x[2]}"></div></div></div>`).join('')+`<p class="small soft">The method's 95% range contained the truth in ${P(r.covered)} of the companies.</p>`};
+$('seg').onclick=e=>{const b=e.target.closest('button');if(b){const i=[...$('seg').children].indexOf(b);show(K[i]);$('seg').children[i].focus()}};show(K[0]);
+const S=D.search,T=D.question_test,V=D.privacy_test,pl=Object.values(D.planted),mis=Object.keys(D.planted).filter(k=>!D.planted[k])[0],bn=S.rows.at(-1);
+$('tools').innerHTML=[['LangGraph','Remembers where the survey is, through restarts and days of waiting','Stopped halfway through sending and restarted: nobody was messaged twice'],
+['Evals','Test the checks with mistakes made on purpose',`Caught ${pl.filter(Boolean).length} of ${pl.length} kinds of planted mistake. Missed: “${E(mis.toLowerCase())}”`],
+['Causal inference','Tells whether the action worked',`Average answer ${F(D.picked[K[0]].ours)} against a true ${F(Q.truth)}, when teams are picked at random`],
+['Search (RAG)','Finds comments for follow-up questions only',`Finds ${P(S.share)} of what a perfect search would. “${E(bn.q)}” found ${bn.right} of ${bn.all}. So the themes step reads every comment instead`]].map(r=>`<tr><td><b>${r[0]}</b></td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join('');
+$('m1').innerHTML=V.serious[2].map(t=>`<li>${E(t)}</li>`).join('');$('m2').innerHTML=T.missed.map(t=>`<li>${E(t)}</li>`).join('');
+}</script></body></html>

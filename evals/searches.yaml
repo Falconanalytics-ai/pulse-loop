@@ -1,0 +1,10 @@
+# Questions HR might ask, and the comment group that answers them (see scripts/comments.txt).
+- {q: "What do people say about meetings?", group: meetings}
+- {q: "Is the calendar too full?", group: meetings}
+- {q: "Are video calls breaking up the day?", group: meetings}
+- {q: "Do people feel interrupted by Slack messages?", group: messages}
+- {q: "How do notifications affect concentration?", group: messages}
+- {q: "Do priorities change too often?", group: priorities}
+- {q: "Is leadership giving clear direction?", group: priorities}
+- {q: "Are teams short-staffed?", group: workload}
+- {q: "Are people burning out?", group: workload}

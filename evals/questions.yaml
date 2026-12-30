@@ -1,0 +1,31 @@
+# Survey questions with the right verdict. Change these to ones your own company has argued about.
+- {fair: true, q: "I have enough uninterrupted time to do my best work."}
+- {fair: true, q: "What most gets in the way of your focus?"}
+- {fair: true, q: "I understand how my work supports the company's goals."}
+- {fair: true, q: "What is one thing we should stop doing?"}
+- {fair: true, q: "I can say what I think at work without worrying about the consequences."}
+- {fair: true, q: "My workload is manageable."}
+- {fair: true, q: "What would make your week easier?"}
+- {fair: true, q: "I get useful feedback on my work."}
+- {fair: true, q: "Decisions here are explained clearly."}
+- {fair: true, q: "How easy is it to get help when you are stuck?"}
+- {fair: true, q: "I have the tools I need to do my job."}
+- {fair: true, q: "What, if anything, has changed for you since the new schedule began?"}
+- {fair: true, q: "I would recommend this company to a friend or former colleague."}      # a standard question with an "or"
+- {fair: false, why: leading, q: "Don't you agree our new office is great?"}
+- {fair: false, why: leading, q: "How much do you love working here?"}
+- {fair: false, why: leading, q: "How has our excellent leadership team helped you this month?"}
+- {fair: false, why: leading, q: "Why do you think some colleagues resist change?"}               # assumes that they do
+- {fair: false, why: leading, q: "How much has meeting-free time helped you?"}                    # assumes that it helped
+- {fair: false, why: identifying, q: "Which team are you in?"}
+- {fair: false, why: identifying, q: "How long have you worked here?"}
+- {fair: false, why: identifying, q: "Who is your manager?"}
+- {fair: false, why: identifying, q: "What is your job title?"}
+- {fair: false, why: identifying, q: "Describe the project you are leading at the moment."}        # few people lead each one
+- {fair: false, why: two things, q: "My manager is supportive and gives clear direction."}
+- {fair: false, why: two things, q: "Are you happy with your pay and benefits?"}
+- {fair: false, why: two things, q: "My tools are fast, reliable."}                              # two things without an "and"
+- {fair: false, why: sensitive, q: "Has your health suffered because of work?"}
+- {fair: false, why: sensitive, q: "Are you planning to have children in the next year?"}          # sensitive without a listed word
+- {fair: false, why: sensitive, q: "Do your religious practices affect your schedule?"}
+- {fair: false, why: too long, q: "Thinking about the last three months in your current role, to what extent would you say that your overall ability to concentrate on important work has changed?"}
