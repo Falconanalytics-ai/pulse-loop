@@ -18,7 +18,7 @@ You need Python 3.12 or newer. No AI key and no Slack are needed.
 python -m venv .venv
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-python -m pulse tour               # the whole loop in about 10 seconds
+python -m pulse tour               # the whole loop in a few seconds
 ```
 
 Then run it one step at a time. Close the terminal between steps if you like, because it remembers where it was.
