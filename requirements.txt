@@ -4,3 +4,4 @@ numpy>=2
 PyYAML>=6
 anthropic>=2.25,<3
 slack-bolt>=1.31,<2
+openpyxl>=3.1,<4

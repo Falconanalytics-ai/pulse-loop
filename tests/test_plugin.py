@@ -1,0 +1,112 @@
+"""The Cowork plugin, run the way Claude runs it: as separate commands on messy files."""
+import csv
+import json
+import re
+import subprocess
+import sys
+
+import pytest
+
+from pulse import ROOT
+from scripts.build_plugin import SKILL, standalone_checks
+
+
+def run(script, *args, cwd):
+    return subprocess.run([sys.executable, SKILL / "scripts" / f"{script}.py", *map(str, args)], cwd=cwd, capture_output=True, text=True)
+
+
+def write(path, rows, delimiter=",", encoding="utf-8"):
+    with open(path, "w", newline="", encoding=encoding) as f:
+        csv.writer(f, delimiter=delimiter).writerows(rows)
+    return path
+
+
+STAFF = [[f"{i}", f"Zed{chr(97 + i % 26)}", f"Quill{chr(97 + i // 26)}", "Care" if i < 20 else "Lab" if i < 34 else "Legal", "Active"] for i in range(40)]
+
+
+@pytest.fixture
+def staff(tmp_path):
+    write(tmp_path / "staff.csv", [["Staff list, March"], [], ["File Number", "First Name", "Last Name", "Home Department", "Employment Status"], *STAFF], ";", "cp1252")
+    out = run("roster", "staff.csv", cwd=tmp_path)
+    assert out.returncode == 0, out.stderr
+    return tmp_path, json.loads(out.stdout)
+
+
+def replies(folder, comments, name="anonymous", n=30):
+    rows = [["ID", "Email", "Name", "My workload is manageable.", "Which department?", "What would help?"]]
+    rows += [[i, name, "", f"{i % 5 + 1} - x", "Care" if i % 2 else "Another department", comments[i] if i < len(comments) else ""] for i in range(n)]
+    write(folder / "form.csv", rows)
+    return run("replies", "clean", "form.csv", cwd=folder)
+
+
+def test_rules_have_not_drifted():
+    assert (SKILL / "scripts" / "checks.py").read_text("utf-8") == standalone_checks(), "Run: python -m scripts.build_plugin"
+
+
+def test_files_claude_needs():
+    skill = (SKILL / "SKILL.md").read_text("utf-8")
+    name, description = re.match(r"---\nname: (.+)\ndescription: (.+)\n---\n", skill).groups()
+    assert name == SKILL.name and len(description) <= 1024
+    for path in re.findall(r"(?:scripts|sample|references)/[\w-]+\.\w+", skill):
+        assert (SKILL / path).exists(), path
+    market = json.loads((ROOT / ".claude-plugin" / "marketplace.json").read_text())
+    plugin = json.loads((ROOT / market["plugins"][0]["source"] / ".claude-plugin" / "plugin.json").read_text())
+    assert plugin["name"] == market["plugins"][0]["name"]
+
+
+def test_sample_export(tmp_path):
+    out = json.loads(run("roster", SKILL / "sample" / "workday-export.xlsx", cwd=tmp_path).stdout)
+    assert out["people_to_survey"] == 398 and sum(out["left_out"].values()) == 37          # 435 rows in the file
+    assert out["sensitive_columns_ignored"] == ["Date of Birth", "Base Salary"]
+
+
+def test_other_systems_and_small_departments(staff):
+    _, out = staff
+    assert out["people_to_survey"] == 40
+    assert out["people_per_choice"] == {"Care": 20, "Another department": 20}              # Legal has 6, so Lab joins it
+
+
+def test_unknown_columns_ask_instead_of_guessing(tmp_path):
+    write(tmp_path / "x.csv", [["Name", "Squad"], ["Ann Li", "Red"]])
+    out = run("roster", "x.csv", cwd=tmp_path)
+    assert out.returncode and "Squad" in out.stderr
+    assert run("roster", "x.csv", "--use", "department=Squad", cwd=tmp_path).returncode == 0
+
+
+def test_output_never_shows_a_name(staff):
+    folder, out = staff
+    assert "Zeda" not in json.dumps(out)
+    shown = replies(folder, ["Zeda Quilla never replies", "I was harassed last week", "I'm the only nurse on nights"])
+    result = json.loads(shown.stdout)
+    assert list(result["comments"].values()) == ["[name] [name] never replies"]
+    assert result["serious_comments_for_HR_to_read_in_the_form"]["reply_numbers"] == [2]
+    assert "harassed" not in shown.stdout + (folder / "work" / "replies.json").read_text()
+
+
+def test_stops_if_the_form_recorded_names(staff):
+    out = replies(staff[0], [], name="zeda@example.com")
+    assert out.returncode and out.stderr.startswith("STOP")
+
+
+def test_report(staff):
+    folder, _ = staff
+    replies(folder, [f"Rota comes out late again {i}" for i in range(8)])
+    theme = {"title": "The rota arrives too late", "summary": "People can't plan their week.", "comment_ids": ["c1", "c2", "c3", "c4", "c5"]}
+
+    def report(**change):
+        (folder / "themes.json").write_text(json.dumps({"headline": "People <want> the rota sooner", "themes": [{**theme, **change}]}))
+        return run("replies", "report", "themes.json", cwd=folder)
+    assert "fewer than 5" in report(comment_ids=["c1", "c2"]).stderr
+    assert "names a person" in report(summary="Zeda sends the rota late.").stderr
+    assert not (folder / "pulse-results.html").exists()
+    assert report().returncode == 0
+    page = (folder / "pulse-results.html").read_text()
+    assert "&lt;want&gt;" in page and "{{" not in page and "75%" in page
+
+
+def test_too_few_replies(staff):
+    folder, _ = staff
+    out = replies(folder, [], n=4)
+    assert not json.loads(out.stdout)["enough_to_report"]
+    (folder / "t.json").write_text('{"headline": "x", "themes": []}')
+    assert "Nothing can be shown" in run("replies", "report", "t.json", cwd=folder).stderr

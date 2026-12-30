@@ -1,0 +1,8 @@
+{
+  "name": "pulse-loop",
+  "owner": { "name": "Praneesh Jayaraj" },
+  "description": "Employee pulse surveys, run by HR from a chat with Claude.",
+  "plugins": [
+    { "name": "pulse-survey", "source": "./plugin", "description": "Run an employee pulse survey from an HR export: fair questions, a confidential form, a message for Slack or Teams, and themes with small groups hidden." }
+  ]
+}
