@@ -85,8 +85,9 @@ def build(ai, store, send, checkpointer=None, log=lambda *a: None, remind=lambda
         return {"decision": "close", "problems": [], "tries": 0, "status": "closed" if store.reply_count(s["survey"]) >= MIN else "too few replies"}
 
     def send_reminder(s):
-        for person in store.not_replied(s["survey"]):
+        for person in store.to_remind(s["survey"]):     # after a crash, only the people still missing
             remind(person, s["survey"], s["plan"])
+            store.mark_reminded(s["survey"], person)
         return {"remind_at": 0}                         # one reminder, not more
 
     def write_themes(s):

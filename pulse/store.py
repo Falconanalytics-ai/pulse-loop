@@ -20,6 +20,7 @@ CREATE TABLE IF NOT EXISTS score   (id TEXT PRIMARY KEY, survey TEXT, team TEXT,
 CREATE TABLE IF NOT EXISTS comment (id TEXT PRIMARY KEY, survey TEXT, text TEXT) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS tally   (survey TEXT, kind TEXT, n INT, PRIMARY KEY (survey, kind));
 CREATE TABLE IF NOT EXISTS draft   (survey TEXT PRIMARY KEY, themes TEXT);
+CREATE TABLE IF NOT EXISTS reminded (survey TEXT, person TEXT, PRIMARY KEY (survey, person));
 CREATE TABLE IF NOT EXISTS started (survey TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS result  (survey TEXT PRIMARY KEY, body TEXT);
 """
@@ -47,8 +48,14 @@ class Store:
         with self.lock:
             self.db.execute("UPDATE invited SET sent = ? WHERE survey = ? AND person = ?", (1 if reached else 2, survey, person))
 
-    def not_replied(self, survey):
-        return [p for p, in self.db.execute("SELECT person FROM invited WHERE survey = ? AND sent = 1 AND replied = 0", (survey,))]
+    def to_remind(self, survey):
+        """Reached, hasn't replied, and hasn't been reminded yet."""
+        return [p for p, in self.db.execute("SELECT person FROM invited WHERE survey = ? AND sent = 1 AND replied = 0 "
+                                            "AND person NOT IN (SELECT person FROM reminded WHERE survey = ?)", (survey, survey))]
+
+    def mark_reminded(self, survey, person):
+        with self.lock:
+            self.db.execute("INSERT OR IGNORE INTO reminded VALUES (?, ?)", (survey, person))
 
     def invited(self, survey):
         """(people messaged, people who couldn't be reached)"""

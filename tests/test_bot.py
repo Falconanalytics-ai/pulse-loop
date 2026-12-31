@@ -255,6 +255,22 @@ def test_slack_trouble(world):
     assert len(asked) == len(set(asked)) == 29 and bot.store.invited(bot.survey.id) == (29, 1)
 
 
+def test_a_reminder_that_stops_partway_reminds_nobody_twice(world):
+    slack = world.slack
+    bot, app = world.boot()
+    choose(app, slack, {"c0": [0]})
+    app.press("HR", "approve", slack.card()["approve"])
+    before = len(slack.posted)
+    slack.broken = {"U9": "fatal_error"}
+    bot.tick(bot.survey.state()["remind_at"] + 1)
+    assert bot.survey.stopped_midway()
+    slack.broken = {}
+    bot, app = world.boot()
+    app.press("HR", "again")
+    reminded = [m.to for m in slack.posted[before:] if m.to != "HR"]
+    assert len(reminded) == len(set(reminded)) == 30 and bot.survey.waiting() == "wait_for_replies"
+
+
 def test_ai_trouble_and_no_ai(world):
     class Broken(ScriptedAI):
         def write_report(self, *a):
