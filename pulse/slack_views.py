@@ -234,7 +234,8 @@ def results_card(data, people, draft, gaps="", practice=False):
     elif draft.get("unread"):
         blocks.append(section(draft["unread"]))
     if draft["themes"]:
-        blocks.append(small("Comments were grouped by keyword, not by AI." if draft.get("by_keyword") else "Comments were grouped by Claude. Please check them."))
+        blocks.append(small(("Comments were grouped by keyword, not by AI." if draft.get("by_keyword") else "Comments were grouped by Claude. Please check them.")
+                            + " One comment can count under more than one theme, so don't add the numbers up."))
     blocks.append(small("The full page is in the file below. Approving removes the draft mark. It doesn't send the results to anyone."))
     blocks.append(buttons(button("Approve results", "approve_results", style="primary"), *([button("Write the themes again", "redo")] if draft["themes"] and not draft.get("by_keyword") else [])))
     return blocks

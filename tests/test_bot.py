@@ -11,7 +11,7 @@ from slack_sdk.errors import SlackApiError
 from pulse import slack_views as see
 from pulse.ai import PRACTICE, AIError, PlanAI, ScriptedAI
 from pulse.bot import Bot, people_from, practice_people, slack_users, token, wire
-from pulse.plugin import BANK
+from pulse.plugin import BANK, replies
 
 SECRET = "The purple calendar never stops"
 
@@ -330,6 +330,11 @@ def test_lowest_score_comes_first():
     draft = {"headline": "", "themes": [], "not_in_a_theme": []}
     words = [b["text"]["text"] for b in see.results_card(data, 10, draft)[:3] if b["type"] == "section"]
     assert "Low 40% agree, 60% disagree" in words[1] and words[2].index("High") < words[2].index("Few Hidden")
+
+
+def test_themes_that_share_comments_say_so():
+    themes = [{"title": "Too many meetings", "comment_ids": ["c1", "c2"]}, {"title": "Meetings run long", "comment_ids": ["c3"], "unsure_ids": ["c2"]}, {"title": "Chat", "comment_ids": ["c4"]}]
+    assert "Meetings run long" in replies.shared_note(themes[0], themes) and "Too many meetings" in replies.shared_note(themes[1], themes) and not replies.shared_note(themes[2], themes)
 
 
 def test_finds_claude_code(tmp_path, monkeypatch):

@@ -242,6 +242,13 @@ def department_gaps(data, choices):
     return department_table([q for q in data["questions"] if q["for"] == "everyone"], data["replied"], choices)[1]
 
 
+def shared_note(theme, themes):
+    """Names other themes that count some of the same comments, so nobody adds the numbers up."""
+    mine = {*theme["comment_ids"], *theme.get("unsure_ids", [])}
+    also = [f"\u201c{t['title']}\u201d" for t in themes if t is not theme and mine & {*t["comment_ids"], *t.get("unsure_ids", [])}]
+    return f" Some of these comments also count under {' and '.join([', '.join(also[:-1]), also[-1]] if len(also) > 1 else also)}, so don't add the numbers up." if also else ""
+
+
 def results_page(roster, data, draft, label="", approved=False):
     """The results page as HTML. Check the draft with draft_problems first."""
     e, unread = html.escape, draft.get("unread")                    # set when nobody and nothing has sorted the comments
@@ -251,7 +258,7 @@ def results_page(roster, data, draft, label="", approved=False):
     top = max((len(t["comment_ids"]) + unsure[t["title"]] for t in themes), default=1)
     bars = "".join(f"<li><p class=t><b>{e(t['title'])}</b><b>{len(t['comment_ids'])}{f" to {len(t['comment_ids']) + unsure[t['title']]}" if unsure[t['title']] else ''}</b></p>"
                    f"<div class=c><i style='width:{100 * len(t['comment_ids']) / top:.1f}%'></i><i class=m style='width:{100 * unsure[t['title']] / top:.1f}%'></i></div>"
-                   f"<p>{e(t['summary'])} Counted: {e(t['counts_if'])}</p></li>" for t in themes) or f"<li><p>{e(unread or f'No theme was raised by {MIN} or more people.')}</p></li>"
+                   f"<p>{e(t['summary'])} Counted: {e(t['counts_if'])}{e(shared_note(t, themes))}</p></li>" for t in themes) or f"<li><p>{e(unread or f'No theme was raised by {MIN} or more people.')}</p></li>"
     if (loose := len(draft.get("not_in_a_theme", []))) and not unread:
         bars += f"<li><p>{loose} comment{'s' if loose > 1 else ''} didn't fit any theme.</p></li>"
     shared = lowest_first([q for q in data["questions"] if q["for"] == "everyone"])
