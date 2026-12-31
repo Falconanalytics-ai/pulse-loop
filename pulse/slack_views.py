@@ -135,7 +135,7 @@ def approval_card(plan, choices, warnings, ai, practice=False):
         who = "Everyone" if len(departments) == len(choices) else ", ".join(departments)
         blocks.append(section(f"{who} ({sum(choices[d] for d in departments)} people)\n" + "\n".join(lines)))
     blocks.append(small(f"Employees also see: {promise(ai)} {support(plan)}"))
-    blocks.append(small(f"Goes to each person as a direct message. Open for {days(plan['days'])}. One reminder halfway, only to people who haven't answered."))
+    blocks.append(small(f"Goes to each person as a direct message. Open for {days(plan['days'])}, then closes at 17:00 on the next working day. One reminder about halfway, at 10:00 on a weekday, only to people who haven't answered."))
     if warnings:
         blocks.append(section("Worth a second look\n" + "\n".join(f"• {w}" for w in warnings)))
     blocks.append(buttons(button("Approve and send", "approve", key, "primary", sure),

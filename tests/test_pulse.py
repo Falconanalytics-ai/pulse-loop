@@ -1,3 +1,4 @@
+import datetime as dt
 import types
 
 import numpy as np
@@ -7,7 +8,7 @@ from evals.run import labelled_comments, planted_mistakes
 from pulse import effect
 from pulse.ai import AIError, ClaudeAI, ScriptedAI
 from pulse.checks import hide_small, question_problems, screen, theme_problems
-from pulse.graph import Survey
+from pulse.graph import DAY, Survey, next_workday
 from pulse.store import Store
 from scripts.make_data import STARTS, TRUTH, simulate
 
@@ -69,6 +70,17 @@ def test_crash_while_sending_messages_nobody_twice(world):
         s.answer("approve")
     world.survey().resume_after_crash()
     assert sorted(world.sent) == sorted(p["id"] for p in PEOPLE)
+
+
+def test_no_messages_at_night_or_weekends():
+    for hour in range(24 * 7):
+        sent = dt.datetime(2026, 3, 2, 0, 20).timestamp() + hour * 3600
+        for days in (1, 2, 3, 5, 14):
+            remind, close = next_workday(sent + days * DAY / 2, 10), next_workday(sent + days * DAY, 17)
+            assert sent < remind < close and close >= sent + days * DAY                    # never shorter than promised
+            for t, at in ((remind, 10), (close, 17)):
+                t = dt.datetime.fromtimestamp(t)
+                assert t.hour == at and t.weekday() < 5
 
 
 def test_hr_can_ask_for_changes(world):

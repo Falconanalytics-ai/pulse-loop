@@ -38,6 +38,7 @@ A practice run sends the survey only to you, then adds replies from a made-up co
 
 - The computer has to stay on while the survey is open, so a company would run it on a small server. If it stops, start it again and it carries on without messaging anyone twice.
 - For the comments, a company should use its own Claude API key (choice 3 at setup). Choice 2 uses Claude Code with your own plan, and is for testing. Without AI, everything works except the themes.
+- The reminder goes out at 10:00 and the survey closes at 17:00, Monday to Friday, by the clock of the computer the bot runs on. It doesn't know about public holidays or other time zones.
 - `bash start.sh reset` deletes every survey and reply.
 - Before a real survey, agree the wording in `config/settings.yaml` and what happens to serious comments with your legal and employee relations teams. The bot doesn't save those comments or tell anyone. It shows the person who to contact. In some places, a company that receives a report has to act on it.
 

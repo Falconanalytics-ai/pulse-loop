@@ -10,6 +10,7 @@ functions, and the graph calls them.
 The catch: it saves everything in State, for good. So comments never go in State. It holds the
 questions and the decisions, and the replies stay in store.py.
 """
+import datetime as dt
 import sqlite3
 import time
 from pathlib import Path
@@ -47,6 +48,15 @@ def wording(plan):
     return [q["text"] for q in plan["questions"]] + ([plan["open_question"]] if plan.get("open_question") else [])
 
 
+def next_workday(moment, hour):
+    """The first Monday-to-Friday time at this hour, at or after a moment. Uses the clock of the computer the bot runs on."""
+    start = dt.datetime.fromtimestamp(moment)
+    at = start.replace(hour=hour, minute=0, second=0, microsecond=0)
+    while at < start or at.weekday() > 4:
+        at += dt.timedelta(days=1)
+    return at.timestamp()
+
+
 def build(ai, store, send, checkpointer=None, log=lambda *a: None, remind=lambda *a: None):
     """ai drafts and summarises (None leaves comments unsorted), store keeps replies, send(person, survey, plan) delivers."""
 
@@ -75,7 +85,7 @@ def build(ai, store, send, checkpointer=None, log=lambda *a: None, remind=lambda
         for person in store.unsent(s["survey"]):        # after a crash, only the people still missing
             store.mark_sent(s["survey"], person, send(person, s["survey"], s["plan"]) is not False)
         now, days = time.time(), s["plan"].get("days", 5)
-        return {"status": "open", "remind_at": now + days * DAY / 2, "closes_at": now + days * DAY}
+        return {"status": "open", "remind_at": next_workday(now + days * DAY / 2, 10), "closes_at": next_workday(now + days * DAY, 17)}
 
     # 2. Listen ---------------------------------------------------------------------------------
     def wait_for_replies(s):
