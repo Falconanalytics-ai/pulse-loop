@@ -356,6 +356,42 @@ def test_pasted_tokens():
     assert token("\x16") == "" and token(" \x16xoxb-1-aB9\r\n") == "xoxb-1-aB9"
 
 
+def test_setup_checks_each_token_before_saving(tmp_path, monkeypatch, capsys):
+    from slack_sdk import WebClient
+
+    from pulse import bot as module
+    good = {"xoxb-good", "xapp-good"}
+
+    def check(value):
+        if value not in good:
+            raise SlackApiError("secret " + value, {"error": "invalid_auth"})
+    monkeypatch.setattr(WebClient, "auth_test", lambda self: check(self.token))
+    monkeypatch.setattr(WebClient, "apps_connections_open", lambda self, app_token: check(app_token))
+    monkeypatch.setattr(module, "ENV", tmp_path / ".env")
+    monkeypatch.setattr(module.webbrowser, "open", lambda link: None)
+    pasted = iter(["", "xapp-good", "xoxb-bad", "xoxb-good", "xapp-good"])
+    typed = iter(["1", "wrong@x.co", "Me@x.co"])
+    monkeypatch.setattr(module.getpass, "getpass", lambda prompt: next(pasted))
+    monkeypatch.setattr("builtins.input", lambda prompt: next(typed))
+    saved = module.settings()
+    assert module.find_hr(saved, {"me@x.co": "U1"}) == ["U1"]
+    shown = capsys.readouterr().out
+    assert "Nothing arrived" in shown and "should start with xoxb-" in shown and "Received 8 characters" in shown and "doesn't recognise" in shown
+    assert "xoxb-bad" not in shown and "bad" not in (tmp_path / ".env").read_text("utf-8")
+    assert module.settings() == saved                                                     # nothing is asked the second time
+
+    good.remove("xoxb-good")                                                              # a saved token that stops working is asked for again
+    good.add("xoxb-new")
+    pasted = iter(["xoxb-new"])
+    assert module.settings()["SLACK_BOT_TOKEN"] == "xoxb-new" and "saved xoxb- token doesn't work" in capsys.readouterr().out
+
+    def offline(self):
+        raise OSError("no network")
+    monkeypatch.setattr(WebClient, "auth_test", offline)
+    with pytest.raises(SystemExit, match="couldn't be reached"):
+        module.settings()
+
+
 def test_question_bank_fits_slack():
     assert all(len(q) <= 75 for c in BANK["categories"] for q in c["questions"])
     assert see.thanks("ok", "Call Sam.").endswith("Call Sam.")

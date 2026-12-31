@@ -356,29 +356,89 @@ def token(pasted):
     return re.sub(r"[^\w.-]", "", pasted)
 
 
+TOKENS = {
+    "SLACK_BOT_TOKEN": ("xoxb-", "OAuth & Permissions > Bot User OAuth Token"),
+    "SLACK_APP_TOKEN": ("xapp-", "Basic Information > App-Level Tokens > Generate, with the scope connections:write")}
+TROUBLE = {
+    "invalid_auth": "Slack doesn't recognise this token. Part of it may be missing, so use Slack's Copy button and paste again.",
+    "not_authed": "Slack didn't get a token.",
+    "token_revoked": "This token was switched off. Reinstall the app in its Slack settings and copy the new token.",
+    "account_inactive": "The app was removed from the workspace. Install it again in its Slack settings and copy the new token.",
+    "missing_scope": "The token lacks a permission. For the xapp- token, make a new one with the scope connections:write. For the xoxb- token, reinstall the app.",
+    "not_allowed_token_type": "This is the wrong kind of token for this step."}
+
+
+def what_went_wrong(error):
+    """One plain sentence for an error from Slack or the network."""
+    from slack_sdk.errors import SlackApiError
+    if isinstance(error, SlackApiError):
+        code = error.response["error"]
+        return TROUBLE.get(code, f"Slack refused, with the reason: {code}.")
+    return "Slack couldn't be reached. Check your internet connection, and whether a VPN or company network blocks slack.com."
+
+
+def token_problem(name, value):
+    """Try the token with Slack. None if it works."""
+    from slack_sdk import WebClient
+    from slack_sdk.errors import SlackApiError
+    start = TOKENS[name][0]
+    if not value:
+        return "Nothing arrived. Copy the token again, then right-click to paste."
+    if not value.startswith(start):
+        return f"That should start with {start}"
+    try:
+        client = WebClient(token=value)
+        client.auth_test() if name == "SLACK_BOT_TOKEN" else client.apps_connections_open(app_token=value)
+    except SlackApiError as e:                                      # never print the error itself, in case it holds the token
+        return what_went_wrong(e)
+    except Exception as e:                                          # no connection, so asking for the token again won't help
+        sys.exit(f"\n{what_went_wrong(e)}")
+
+
+def save_settings(saved):
+    ENV.touch(mode=0o600)
+    ENV.chmod(0o600)
+    ENV.write_text("".join(f"{k}={v}\n" for k, v in saved.items()), "utf-8")
+
+
 def settings():
-    """Read .env, and ask for anything missing. The tokens stay in that file on this computer."""
+    """Read .env, try the tokens, and ask for anything missing or refused. They stay in that file on this computer."""
     saved = dict(line.split("=", 1) for line in ENV.read_text("utf-8").splitlines() if "=" in line) if ENV.exists() else {}
-    if "SLACK_BOT_TOKEN" not in saved:
+    if not any(name in saved for name in TOKENS):
         print(f"\nFirst, make the Slack app. Your browser should open a page. If it doesn't, open this link:\n\n{manifest_link()}\n")
         webbrowser.open(manifest_link())
         print("Choose your workspace, then Create, then Install.")
         print("\nNow paste two tokens from the app's settings. Nothing appears as you paste. Don't share them with anyone.")
         if sys.platform == "win32":
             print("In this window, paste with a right-click. Ctrl+V may not work here.")
-        for name, start, where in (("SLACK_BOT_TOKEN", "xoxb-", "OAuth & Permissions > Bot User OAuth Token"),
-                                   ("SLACK_APP_TOKEN", "xapp-", "Basic Information > App-Level Tokens > Generate, with the scope connections:write")):
-            while not (value := token(getpass.getpass(f"\n{where}\n{start}... : "))).startswith(start):
-                print("Nothing arrived. Copy the token again, then right-click to paste." if not value else f"That should start with {start}")
-            saved[name] = value
-        saved["PULSE_HR"] = input("\nThe email you use in Slack: ").strip().lower()
+    for name, (start, where) in TOKENS.items():
+        value = token(saved.get(name, ""))
+        problem = token_problem(name, value) if value else "missing"
+        if value and problem:
+            print(f"\nThe saved {start} token doesn't work. {problem}")
+        while problem:
+            value = token(getpass.getpass(f"\n{where}\n{start}... : "))
+            print(f"Received {len(value)} characters. Checking with Slack...")
+            problem = token_problem(name, value)
+            print(problem or "It works.")
+        saved[name] = value
+        save_settings(saved)
+    if "PULSE_AI" not in saved:
         print("\nWho should sort the comments into themes?\n  1  Nobody yet. A practice run uses a keyword stand-in, not AI\n  2  Claude Code on this computer, signed in with your own plan. For testing\n"
               "  3  Claude with an API key, set as ANTHROPIC_API_KEY. For a company")
         saved["PULSE_AI"] = {"2": "plan", "3": "claude"}.get(input("1, 2 or 3: ").strip(), "off")
-        ENV.touch(mode=0o600)
-        ENV.chmod(0o600)
-        ENV.write_text("".join(f"{k}={v}\n" for k, v in saved.items()), "utf-8")
+        save_settings(saved)
     return saved
+
+
+def find_hr(saved, users):
+    """The Slack ids of whoever may run surveys. Asks until an email matches."""
+    while not (hr := [users[e.strip()] for e in saved.get("PULSE_HR", "").split(",") if e.strip() in users]):
+        if saved.get("PULSE_HR"):
+            print(f"{saved['PULSE_HR']} isn't in this Slack workspace. Your Slack profile shows the email it uses.")
+        saved["PULSE_HR"] = input("\nThe email you use in Slack: ").strip().lower()
+        save_settings(saved)
+    return hr
 
 
 def main():
@@ -398,9 +458,7 @@ def main():
     app = App(token=env["SLACK_BOT_TOKEN"])
     app.client.retry_handlers.append(RateLimitErrorRetryHandler(max_retry_count=10))
     users = slack_users(app.client)
-    hr = [users[e] for e in env["PULSE_HR"].split(",") if e in users]
-    if not hr:
-        sys.exit(f"{env['PULSE_HR']} isn't in this Slack workspace. Fix PULSE_HR in the .env file and start again.")
+    hr = find_hr(env, users)
     if practice:
         people, about = practice_people(hr[0])
         hr = hr[:1]
@@ -430,4 +488,12 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    from slack_sdk.errors import SlackApiError
+    try:
+        main()
+    except (KeyboardInterrupt, EOFError):
+        sys.exit("\nStopped. Start it again to carry on.")
+    except (SlackApiError, OSError) as e:
+        if isinstance(e, OSError) and e.filename:                   # a file problem, not the network
+            sys.exit(f"\n{e.strerror}: {e.filename}")
+        sys.exit(f"\n{what_went_wrong(e)}")
