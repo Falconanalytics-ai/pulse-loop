@@ -33,7 +33,7 @@ def question_problems(question):
 # --- What an employee wrote -------------------------------------------------------------------
 
 URGENT = (r"harass|assault|threat(en|s)|discriminat|racis|sexis|bull(y|ied)|unsafe|touch(ed|es|ing) me|"
-          r"hurt (myself|me)|kill|suicid|end my life|can'?t go on|retaliat")
+          r"hurt (myself|me)|\bkill|suicid|end my life|can'?t go on|retaliat")
 SELF_IDENTIFYING = r"\b(i'?m|i am|as) (the|our) (only|head|lead|first|newest)\b|\bthe only (one|person|woman|man)\b"
 CONTACT = r"[\w.+-]+@[\w-]+\.\w+|<@\w+>|\bE\d{3,}\b|\+?\d[\d\s().-]{7,}\d"
 ALSO_WORDS = {"will", "mark", "may", "grace", "art", "rich"}       # names that are ordinary words too

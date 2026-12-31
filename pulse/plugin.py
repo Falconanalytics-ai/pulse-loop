@@ -13,10 +13,11 @@ import replies  # noqa: E402
 import roster  # noqa: E402
 from table import plain, table  # noqa: E402
 
-__all__ = ["BANK", "MIN", "draft_problems", "must_fix", "plain", "questions_for", "results_page", "review", "roster", "sections", "table"]
+__all__ = ["BANK", "MIN", "department_gaps", "draft_problems", "lowest_first", "must_fix", "plain", "questions_for", "results_page", "review", "roster", "sections", "table"]
 MIN = checks.MIN = replies.MIN = SETTINGS["min_group"]
 BANK = json.loads((SKILL / "references" / "question-bank.json").read_text("utf-8"))
-draft_problems, results_page, sections, review = replies.draft_problems, replies.results_page, plans.sections, plans.review
+draft_problems, results_page, lowest_first, department_gaps = replies.draft_problems, replies.results_page, replies.lowest_first, replies.department_gaps
+sections, review = plans.sections, plans.review
 
 
 def must_fix(plan, choices):

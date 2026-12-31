@@ -15,6 +15,10 @@ jobs:
         with: {python-version: "3.12"}
       - run: pip install -r requirements-dev.txt
       - run: python -m pytest -q
+      - name: The bot finds and starts the real Claude Code, which isn't signed in here
+        run: |
+          npm install -g @anthropic-ai/claude-code
+          python scripts/check_claude_code.py
       - name: The Windows starter sets itself up
         if: runner.os == 'Windows'
         shell: cmd

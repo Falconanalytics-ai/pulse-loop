@@ -113,6 +113,7 @@ def test_replies(world):
     assert world.store.reply("s1", "E100", 4, "Anab books too many calls, ask a@b.co") == "ok"
     assert world.store.reply("s1", "E100", 1, "again") == "already"
     assert world.store.reply("s1", "E101", 2, "I was harassed") == "urgent"
+    assert screen("I want time to build skills", [])[0] == "ok"               # it once matched "kill"
     assert world.store.reply("s1", "E102", 2, "I'm the only analyst") == "hold"
     assert list(world.store.comments("s1").values()) == ["[name] books too many calls, ask [removed]"]
     assert world.store.reply_count("s1") == 3

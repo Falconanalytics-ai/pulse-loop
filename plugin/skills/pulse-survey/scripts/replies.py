@@ -232,6 +232,16 @@ def department_table(shared, replied, heads):
             " ".join(found) or "No department clearly differs from the rest. Small gaps here are likely to be chance.")
 
 
+def lowest_first(questions):
+    """The question fewest people agree with comes first, because that is where to look. Hidden ones go last."""
+    return sorted(questions, key=lambda q: (len(q["scores"]) < MIN, sum(s > 3 for _, s in q["scores"]) / max(len(q["scores"]), 1)))
+
+
+def department_gaps(data, choices):
+    """One line saying which departments clearly differ, if any."""
+    return department_table([q for q in data["questions"] if q["for"] == "everyone"], data["replied"], choices)[1]
+
+
 def results_page(roster, data, draft, label="", approved=False):
     """The results page as HTML. Check the draft with draft_problems first."""
     e, unread = html.escape, draft.get("unread")                    # set when nobody and nothing has sorted the comments
@@ -244,18 +254,18 @@ def results_page(roster, data, draft, label="", approved=False):
                    f"<p>{e(t['summary'])} Counted: {e(t['counts_if'])}</p></li>" for t in themes) or f"<li><p>{e(unread or f'No theme was raised by {MIN} or more people.')}</p></li>"
     if (loose := len(draft.get("not_in_a_theme", []))) and not unread:
         bars += f"<li><p>{loose} comment{'s' if loose > 1 else ''} didn't fit any theme.</p></li>"
-    shared = [q for q in data["questions"] if q["for"] == "everyone"]
+    shared = lowest_first([q for q in data["questions"] if q["for"] == "everyone"])
     split = sum(q["for"] != "everyone" and len(q["for"]) > 1 for q in data["questions"])
-    question_rows = "".join(question_block(q, split) for q in shared + [q for q in data["questions"] if q["for"] != "everyone"])
+    question_rows = "".join(question_block(q, split) for q in shared + lowest_first([q for q in data["questions"] if q["for"] != "everyone"]))
     table_html, gaps = department_table(shared, data["replied"], roster["choices"])
     aside = data["aside"]["urgent"] + data["aside"]["hold"]
     merged = roster.get("merged", [])
     about = f"{OTHER} combines {' and '.join([', '.join(merged[:-1]), merged[-1]] if len(merged) > 1 else merged)}, so no small department stands out." if merged else ""
     figures = [(f"{total / roster['people']:.0%}", f"replied, {total:,} of {roster['people']:,} people"), (str(len(comments)), "comments not sorted" if unread else "comments read")]
-    lead = (shared or data["questions"])[0]
+    lead = lowest_first(data["questions"])[0]
     if len(lead["scores"]) >= MIN:
         agree = sum(s > 3 for _, s in lead["scores"]) / len(lead["scores"])
-        figures.insert(0, (f"{agree:.0%}", f"agree: {lead['text']}"))
+        figures.insert(0, (f"{agree:.0%}", f"{'agree, the lowest score' if len(data['questions']) > 1 else 'agree'}: {lead['text']}"))
     page = (Path(__file__).parent / "results.html").read_text("utf-8")
     for key, value in {"HEADLINE": e(draft["headline"]), "LABEL": f"<p class=l>{e(label)}</p>" if label else "", "QUESTIONS": question_rows, "OPEN": e(data["open_question"] or ""), "THEMES": bars,
                        "TABLE": table_html, "FIGURES": "".join(f"<div><b>{v}</b><span>{e(l)}</span></div>" for v, l in figures),

@@ -27,9 +27,10 @@ from urllib.parse import quote
 
 from pulse import ROOT
 from pulse import slack_views as see
-from pulse.ai import AIError, get_ai
+from pulse.ai import PRACTICE, AIError, get_ai
+from pulse.checks import screen
 from pulse.graph import Survey
-from pulse.plugin import BANK, plain, results_page, review, roster, table
+from pulse.plugin import BANK, department_gaps, plain, results_page, review, roster, table
 from pulse.store import Store
 
 OUT, ENV = ROOT / "out", ROOT / ".env"
@@ -42,6 +43,7 @@ class Bot:
     def __init__(self, client, people, listing, hr, ai, place, practice=False, later=None):
         """people: [{"id", "name", "team", "department", "slack_id"}]. listing: what roster.py works out, such as choices and merged."""
         self.client, self.listing, self.hr, self.ai, self.practice = client, listing, set(hr), ai, practice
+        self.sorter = ai and ai.name                                # who groups the comments, so employees are told the truth
         self.store = Store(Path(place) / "slack-replies.sqlite", people, [d for d in listing["departments"] if d])
         self.store.names = listing["names"]
         self.progress = Path(place) / "slack-progress.sqlite"
@@ -105,13 +107,13 @@ class Bot:
             warnings = [p.replace(" -> ", ": ") for p in s["problems"]] + [t for t in review(s["plan"], s["choices"])[1] if not t.startswith("Wording:")]
             if sum(s["choices"].values()) < 5:
                 warnings.append("Fewer than 5 people would get this, so no results could be shown.")
-            self.say(see.approval_card(s["plan"], s["choices"], warnings, bool(self.ai), self.practice), "A survey is ready for you to check")
+            self.say(see.approval_card(s["plan"], s["choices"], warnings, self.sorter, self.practice), "A survey is ready for you to check")
         elif at == "wait_for_replies":
             if s.get("remind_at"):                                  # not again after the reminder
                 self.say(see.open_card(*self.store.invited(self.survey.id), s["closes_at"], self.practice), "The survey is open")
         elif at == "hr_approves_results":
             draft, data, people = self.results()
-            self.say(see.results_card(data, people, draft), "Draft results are ready")
+            self.say(see.results_card(data, people, draft, department_gaps(data, self.listing["choices"]), self.practice), "Draft results are ready")
             self.upload("pulse-results-draft.html")
         elif s["status"] == "published":
             self.say([see.section("Approved. The final page is below, ready for you to share. Tell employees what you heard, what will change and by when.")], "Results approved")
@@ -178,9 +180,16 @@ class Bot:
             self.step(lambda: s.answer("remind"), "wait_for_replies")
 
     def pretend(self):
-        """Practice only: replies from the made-up company."""
-        rng, plan = random.Random(1), self.survey.state()["plan"]
-        for r in read_sample("replies.csv"):
+        """Practice only: replies from the made-up company, with comments that fit the questions."""
+        rng, plan, rows = random.Random(1), self.survey.state()["plan"], read_sample("replies.csv")
+        about = [c["name"] for c in BANK["categories"] if any(q["text"] in c["questions"] for q in plan["questions"])]
+        if about and "Focus time" not in about:                     # replies.csv is about focus time. Keep only what shows how names and serious comments are handled
+            for r in rows:
+                r["comment"] = r["comment"] if screen(r["comment"], self.store.names)[0] != "ok" else ""
+        new = [c for a in about for t in PRACTICE.get(a, []) for c in t["comments"]]
+        for r, comment in zip(rng.sample([r for r in rows if not r["comment"]], len(new)), new):
+            r["comment"] = comment
+        for r in rows:
             scores = {i: int(r["score"]) if i == 0 else min(5, max(1, round(rng.gauss(3.2, 1.1)))) for i, _ in see.questions_for(plan, self.store.people[r["person"]]["department"])}
             self.store.reply(self.survey.id, r["person"], scores, r["comment"] if plan["open_question"] else "")
 
@@ -189,7 +198,7 @@ class Bot:
         person = self.by_slack.get(user)
         if not person or not self.survey or survey != self.survey.id or self.closed():
             return see.done_view(see.thanks("closed"))
-        return see.answer_view(survey, self.survey.state()["plan"], self.store.people[person]["department"], bool(self.ai), where)
+        return see.answer_view(survey, self.survey.state()["plan"], self.store.people[person]["department"], self.sorter, where)
 
     def closed(self):
         return self.survey.state().get("decision") not in ("approve", "remind") or bool(self.survey.state().get("status") not in (None, "open"))
@@ -265,7 +274,7 @@ def wire(app, bot):
     def preview(body, client):
         plan, choices = bot.survey.state()["plan"], bot.listing["choices"]
         department = max(choices, key=lambda d: (len(see.questions_for(plan, d)), choices[d]))
-        client.views_open(trigger_id=body["trigger_id"], view=see.answer_view(bot.survey.id, plan, department, bool(bot.ai), preview=True))
+        client.views_open(trigger_id=body["trigger_id"], view=see.answer_view(bot.survey.id, plan, department, bot.sorter, preview=True))
 
     @app.action("count")
     @for_hr
@@ -401,7 +410,7 @@ def save_settings(saved):
     ENV.write_text("".join(f"{k}={v}\n" for k, v in saved.items()), "utf-8")
 
 
-def settings():
+def settings(ask_comments=False):
     """Read .env, try the tokens, and ask for anything missing or refused. They stay in that file on this computer."""
     saved = dict(line.split("=", 1) for line in ENV.read_text("utf-8").splitlines() if "=" in line) if ENV.exists() else {}
     if not any(name in saved for name in TOKENS):
@@ -423,7 +432,7 @@ def settings():
             print(problem or "It works.")
         saved[name] = value
         save_settings(saved)
-    if "PULSE_AI" not in saved:
+    if ask_comments or "PULSE_AI" not in saved:
         print("\nWho should sort the comments into themes?\n  1  Nobody yet. A practice run uses a keyword stand-in, not AI\n  2  Claude Code on this computer, signed in with your own plan. For testing\n"
               "  3  Claude with an API key, set as ANTHROPIC_API_KEY. For a company")
         saved["PULSE_AI"] = {"2": "plan", "3": "claude"}.get(input("1, 2 or 3: ").strip(), "off")
@@ -443,6 +452,7 @@ def find_hr(saved, users):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--comments", action="store_true", help="choose again who sorts the comments")
     p.add_argument("people", nargs="?", default="practice", help="practice, reset, or the path to an employee export")
     a = p.parse_args()
     sys.stdout.reconfigure(errors="replace")                        # a Windows window can't show every character
@@ -454,7 +464,7 @@ def main():
     from slack_bolt.adapter.socket_mode import SocketModeHandler
     from slack_sdk.http_retry.builtin_handlers import RateLimitErrorRetryHandler
 
-    env, practice = settings(), a.people == "practice"
+    env, practice = settings(a.comments), a.people == "practice"
     app = App(token=env["SLACK_BOT_TOKEN"])
     app.client.retry_handlers.append(RateLimitErrorRetryHandler(max_retry_count=10))
     users = slack_users(app.client)
@@ -468,6 +478,13 @@ def main():
         if not people:
             sys.exit("Nobody in the file was found in Slack.")
     ai = get_ai("scripted") if practice and env["PULSE_AI"] == "off" else None if env["PULSE_AI"] == "off" else get_ai(env["PULSE_AI"])
+    if env["PULSE_AI"] == "plan":
+        try:
+            ai.check()
+        except AIError as e:
+            sys.exit(f"\n{e}\nOr start with --comments to choose someone else to sort the comments.")
+    print("Comments: " + {"claude": "grouped by Claude.", "keywords": "grouped by keyword, without AI."}.get(ai and ai.name, "not grouped.")
+          + " To change this, start again with --comments")
     bot = Bot(app.client, people, about, hr, ai, OUT / ("practice" if practice else "live"), practice)
     wire(app, bot)
     for user in hr:

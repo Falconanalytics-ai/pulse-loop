@@ -25,7 +25,7 @@ HR opens the app in Slack and presses **Start a survey**. They tick questions, c
 
 ### Try it alone, in about 10 minutes
 
-A practice run sends the survey only to you, then adds replies from a made-up company. You need Python 3.12 or newer and a Slack workspace where you can install apps.
+A practice run sends the survey only to you, then adds made-up replies, with comments that fit the questions you picked. You need Python 3.12 or newer and a Slack workspace where you can install apps.
 
 1. **Windows:** double-click `start.bat` in this folder. **Mac or Linux:** open a terminal in this folder and run `bash start.sh practice`.
 2. It opens a Slack page that creates the app with the right permissions. Choose your workspace, then **Create** and **Install**.
@@ -38,6 +38,7 @@ A practice run sends the survey only to you, then adds replies from a made-up co
 
 - The computer has to stay on while the survey is open, so a company would run it on a small server. If it stops, start it again and it carries on without messaging anyone twice.
 - For the comments, a company should use its own Claude API key (choice 3 at setup). Choice 2 uses Claude Code with your own plan, and is for testing. Without AI, everything works except the themes.
+- For choice 2, install [Claude Code](https://code.claude.com/docs/en/setup), type `claude` in a new window and sign in. To change your choice later, start with `--comments`, as in `start.bat --comments`.
 - The reminder goes out at 10:00 and the survey closes at 17:00, Monday to Friday, by the clock of the computer the bot runs on. It doesn't know about public holidays or other time zones.
 - `reset` in place of the file name deletes every survey and reply.
 - Before a real survey, agree the wording in `config/settings.yaml` and what happens to serious comments with your legal and employee relations teams. The bot doesn't save those comments or tell anyone. It shows the person who to contact. In some places, a company that receives a report has to act on it.

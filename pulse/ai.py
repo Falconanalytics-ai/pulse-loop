@@ -16,9 +16,12 @@ import shutil
 import subprocess
 import tempfile
 
-from pulse import SETTINGS
+from pathlib import Path
+
+from pulse import ROOT, SETTINGS
 
 MIN = SETTINGS["min_group"]
+PRACTICE = json.loads((ROOT / "data" / "practice_comments.json").read_text("utf-8"))      # made-up comments for each category of question
 
 
 class ScriptedAI:
@@ -37,7 +40,8 @@ class ScriptedAI:
         ("Workload is too high to focus", "People describe covering for open roles and catching up in the evening."):
             r"short-?staffed|covering|workload|evening|backfill|too much work",
         ("The office is noisy", "Open seating makes concentration hard."): r"noise|noisy|loud",
-    }
+    } | {(t["title"], t["summary"]): t["words"] for themes in PRACTICE.values() for t in themes}
+    name = "keywords"
 
     def write_themes(self, comments, problems):
         themes = [{"title": t, "summary": s, "comment_ids": [i for i, c in comments.items() if re.search(k, c, re.I)]}
@@ -100,6 +104,8 @@ class AIError(Exception):
 
 
 class ClaudeAI:
+    name = "claude"
+
     def __init__(self, client=None):
         import anthropic
         self.errors, self.client = anthropic, client or anthropic.Anthropic()
@@ -156,13 +162,34 @@ class PlanAI(ClaudeAI):
     def __init__(self, command="claude"):
         self.command = command
 
-    def _ask(self, system, content, schema):
-        command = shutil.which(self.command)
+    def find(self):
+        """The full path of the program. On Windows it is often installed but not on the PATH."""
+        home = Path.home() / ".local" / "bin"
+        command = shutil.which(self.command) or shutil.which(self.command, path=str(home))
         if not command:
-            raise AIError("Claude Code is not installed on this computer.")
-        if command.lower().endswith((".cmd", ".bat")):              # Windows cuts long instructions short when they pass through these
-            raise AIError("This needs the Windows installer version of Claude Code, not the npm one. See https://code.claude.com/docs/en/setup")
-        env = {k: v for k, v in os.environ.items() if k != "ANTHROPIC_API_KEY" and not k.startswith("SLACK_")}
+            raise AIError("Claude Code is not installed on this computer. See https://code.claude.com/docs/en/setup")
+        if command.lower().endswith((".cmd", ".bat")):              # npm's wrapper. Windows cuts long instructions short on the way through it
+            real = Path(command).parent / "node_modules" / "@anthropic-ai" / "claude-code" / "bin" / "claude.exe"
+            if not real.exists():
+                raise AIError("This copy of Claude Code is too old. Update it, or install it again from https://code.claude.com/docs/en/setup")
+            command = str(real)
+        return command
+
+    def env(self):
+        return {k: v for k, v in os.environ.items() if k != "ANTHROPIC_API_KEY" and not k.startswith("SLACK_")}
+
+    def check(self):
+        """Is it installed and signed in? Better to know before the survey goes out. Uses none of the plan."""
+        try:
+            run = subprocess.run([self.find(), "auth", "status"], capture_output=True, text=True, encoding="utf-8", timeout=60, env=self.env())
+            signed_in = json.loads(run.stdout).get("loggedIn")
+        except (subprocess.TimeoutExpired, json.JSONDecodeError):
+            return                                                  # can't tell, so let the real request decide
+        if signed_in is False:
+            raise AIError("Claude Code is installed but not signed in. Open a new window, type claude and sign in, then start this again.")
+
+    def _ask(self, system, content, schema):
+        command, env = self.find(), self.env()
         with tempfile.TemporaryDirectory() as empty:
             try:
                 run = subprocess.run([command, "-p", "--tools", "", "--strict-mcp-config", "--setting-sources", "", "--no-session-persistence",

@@ -1,0 +1,51 @@
+{
+ "Engagement": [
+  {"title": "Good work goes unnoticed", "summary": "People want someone to notice what they did, not only what went wrong.", "words": "thank|recogni[sz]|notice[sd]?\\b|credit",
+   "comments": ["A simple thank you now and then would go a long way.", "We shipped something hard and it was never recognised.", "Extra effort only gets noticed when it stops.", "The credit goes to whoever presents it, not whoever did it.", "I'd like recognition that isn't a yearly award.", "Say thanks when a project ends, before starting the next one.", "Leaders notice mistakes much faster than good work."]},
+  {"title": "Pay makes people look elsewhere", "summary": "People compare their pay with what other companies offer, and don't know how it is set.", "words": "\\bpay\\b|salar|\\bpaid\\b|raise",
+   "comments": ["Pay hasn't kept up with what others are offering.", "I found out new hires are paid more than people who stayed.", "Tell us how salaries are set.", "The last raise didn't cover the rent going up.", "I like the job but the salary is why I look around.", "Nobody can explain the pay bands to me."]},
+  {"title": "Colleagues are the reason to stay", "summary": "People speak warmly about those they work with every day.", "words": "colleague|teammates|people i work with",
+   "comments": ["My colleagues are the best part of this place.", "Don't change the teammates, change the systems.", "The people I work with keep me here.", "Great colleagues, I'd miss them if I left.", "I stay because my teammates are kind and good at what they do."]}],
+ "Collaboration": [
+  {"title": "Other teams are slow to reply", "summary": "Work waits because requests to other teams sit without a reply.", "words": "wait|\\breply\\b|ticket|respon[ds]",
+   "comments": ["I waited nine days for a yes or no from another team.", "Tickets to other teams vanish.", "We need an agreed time to respond to each other.", "Half my job is waiting for someone else's step.", "Nobody will reply unless you know someone there.", "My ticket was closed without an answer."]},
+  {"title": "It isn't clear who decides", "summary": "Shared work stalls because no one is named as the person who decides.", "words": "who decides|decision|owner|sign-?off",
+   "comments": ["Name one owner for shared projects.", "Three teams think they own the decision, or none do.", "I never know who decides when we disagree.", "Sign-off comes from five people and they don't agree.", "Decisions get reopened by whoever missed the first round.", "Projects without an owner just drift."]},
+  {"title": "Information is hard to find", "summary": "Useful knowledge sits in private files, so people redo work.", "words": "document|folder|\\bwiki\\b|written down",
+   "comments": ["The wiki is three years out of date.", "Documents live in personal folders nobody else can open.", "Things are only known by the person who built them, never written down.", "We redid work because the first version was in a private folder.", "Please keep one wiki, not four."]}],
+ "Manager support": [
+  {"title": "Feedback comes too late", "summary": "People want to hear how they are doing while they can still act on it.", "words": "feedback|review",
+   "comments": ["Feedback once a year is too late to use.", "I only hear feedback when something breaks.", "My yearly review had nothing I could act on.", "Specific feedback, please, not just that it was fine.", "The review mentioned things from eight months ago.", "Give managers a simple way to share feedback each month."]},
+  {"title": "Expectations are unclear", "summary": "People are unsure what good work looks like in their role.", "words": "expect|\\bgoals?\\b|what good looks like",
+   "comments": ["Tell me what good looks like in my role.", "I guess at what is expected and hope it's right.", "My goals were copied from last year.", "Expectations differ depending on who you ask.", "We never talk about my goals after January.", "I'd like clear expectations when a project starts."]},
+  {"title": "Managers make time to listen", "summary": "People value a manager who sets time aside and acts on what they hear.", "words": "listen|one-to-one|makes time",
+   "comments": ["My manager listens and then does something about it.", "One-to-ones are the best half hour of my week.", "Keep the weekly one-to-one, it works.", "My manager makes time even when it's busy.", "I feel listened to, which is new for me."]}],
+ "Workload": [
+  {"title": "Open roles are not filled", "summary": "The remaining team absorbs the work when someone leaves.", "words": "open roles?|short-?staffed|replaced|hire",
+   "comments": ["Two people left and neither was replaced.", "We've been short-staffed since spring.", "Hire for the open roles or drop the work.", "Every open role becomes my job.", "We were promised a hire in June.", "Being short-staffed is now the plan, not the exception."]},
+  {"title": "Work runs into the evening", "summary": "People finish the day's work at night and find it hard to switch off.", "words": "evening|\\bnight|weekend|switch off",
+   "comments": ["I finish most evenings after the kids are asleep.", "Weekend work is quietly normal here.", "It's hard to switch off when things arrive at night.", "I catch up on Sunday nights.", "Nobody asks you to work evenings, but the dates assume it.", "I'd like one weekend a month without opening my laptop."]},
+  {"title": "Nothing is ever taken away", "summary": "New work is added and old work is never stopped.", "words": "on top of|stop doing|added",
+   "comments": ["New work is added on top of the old work.", "We need a list of things to stop doing.", "Something is added each month and nothing ends.", "It all lands on top of the normal job.", "Agree what we stop doing before we start something else."]}],
+ "Growth": [
+  {"title": "No clear next step", "summary": "People can't see what role could follow this one, or how to get there.", "words": "next step|promot|career",
+   "comments": ["I can't see a next step from here.", "Promotion rules seem to change each year.", "Show us career paths that aren't management.", "Getting promoted depends on who speaks up for you.", "Nobody has talked with me about my career.", "The next step in my job family doesn't exist."]},
+  {"title": "No time left for learning", "summary": "Courses exist, but the working week leaves no room for them.", "words": "learn|training|course|skills",
+   "comments": ["There's a training budget and no time to use it.", "I learn on my own time or not at all.", "Courses get cancelled whenever it's busy.", "Two protected hours a week for learning would help.", "I want to build skills in data but can't fit it in.", "Training is the first thing to go."]},
+  {"title": "Openings inside are hard to find", "summary": "People hear about other roles in the company too late.", "words": "internal|openings?",
+   "comments": ["Internal roles are filled before we hear about them.", "Post openings where everyone can see them.", "I found an internal job through a friend.", "Make internal moves as easy as leaving.", "Openings in other teams should be announced."]}],
+ "Speaking up": [
+  {"title": "Disagreeing feels risky", "summary": "People hold back because they worry about how disagreement will be taken.", "words": "disagree|quiet|push(ing)? back|negative",
+   "comments": ["If you disagree you're seen as difficult.", "People stay quiet and then complain later.", "I pushed back once and wasn't invited again.", "Raising a risk gets you called negative.", "Leaders should ask who disagrees, and wait.", "Pushing back shouldn't take courage."]},
+  {"title": "Ideas get no answer", "summary": "Suggestions are collected, and people don't hear what happened to them.", "words": "ideas?\\b|suggest",
+   "comments": ["Ideas go into a form and never come back.", "I've stopped making suggestions.", "Tell us which ideas were turned down and why.", "My idea was used later without a word to me.", "We're asked to suggest things, then nothing happens."]},
+  {"title": "Mistakes turn into blame", "summary": "When something goes wrong, people expect to be blamed before the cause is looked at.", "words": "blame|mistake|fault",
+   "comments": ["The first question is always whose fault it was.", "Mistakes are hidden because blame comes first.", "We'd fix things sooner without the blame.", "Talk about mistakes openly, starting at the top.", "People protect themselves instead of fixing the fault."]}],
+ "Communication": [
+  {"title": "Reasons are not explained", "summary": "People hear what was decided but not why.", "words": "\\bwhy\\b|reason|explain",
+   "comments": ["We hear what was decided but never why.", "Explain the reasons, even when it's bad news.", "The reason for the reorganisation still isn't clear.", "I can support a hard choice if someone explains it.", "Tell us why, not only what.", "My team made up its own reasons because none were given."]},
+  {"title": "Changes are announced too late", "summary": "People learn about changes when they already affect the work.", "words": "too late|heard about|find out|found out|last minute",
+   "comments": ["I found out from a customer.", "Changes come at the last minute and we scramble.", "We heard about the new system the day it started.", "By the time we find out, it's already done.", "The office move was announced too late to plan for.", "I heard about it from another team first."]},
+  {"title": "Leaders should answer questions openly", "summary": "People want open sessions where hard questions get a real answer.", "words": "question|town hall|all-hands",
+   "comments": ["Take live questions at the all-hands.", "Hard questions get skipped at the town hall.", "Answer the questions people actually sent in.", "Shorter town halls, more real answers.", "I'd like to ask a question without giving my name."]}]
+}

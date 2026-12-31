@@ -4,12 +4,13 @@ import hashlib
 import json
 
 from pulse import SETTINGS
-from pulse.plugin import BANK, MIN, questions_for, sections
+from pulse.plugin import BANK, MIN, lowest_first, questions_for, sections
 
 SCALE = ["1  Strongly disagree", "2  Disagree", "3  Neither", "4  Agree", "5  Strongly agree"]
 MESSAGE = "HR would like your view on a few questions. It takes about a minute."
 DAYS = [1, 2, 3, 5, 7, 10, 14]
 MOST_PICKS = 8
+TOP = 5            # themes on the results card. The page has them all
 
 
 def text(t, limit=3000):
@@ -145,10 +146,12 @@ def approval_card(plan, choices, warnings, ai, practice=False):
 
 # --- employees ----------------------------------------------------------------------------------
 
-def promise(ai=True):
+def promise(ai="claude"):
+    """ai: claude, keywords, or None when nothing sorts the comments."""
     return (f"Confidential, not anonymous. The bot knows whether you replied, so it can remind you once. Your scores are saved with your department, not your name. "
             f"Your comment is saved without either. HR sees results for {MIN} or more people, not your answers."
-            + (" An AI tool, Claude, groups comments into themes after the names on our employee list are removed." if ai else ""))
+            + {"claude": " An AI tool, Claude, groups comments into themes after the names on our employee list are removed.",
+               "keywords": " This practice run groups comments by keyword, without AI."}.get(ai, ""))
 
 
 def support(plan):
@@ -202,21 +205,38 @@ def open_card(sent, missed, closes_at, practice):
             buttons(button("How many replied?", "count"), button("Close now", "close", sure="Nobody can answer after this."))]
 
 
-def results_card(data, people, draft):
+def score_line(q):
+    n, scores = len(q["scores"]), [s for _, s in q["scores"]]
+    if n < MIN:
+        return f"{q['text']} Hidden, fewer than {MIN} answers."
+    who = "" if q["for"] == "everyone" else f" Asked in {', '.join(q['for'])}."
+    return f"{q['text']} {sum(s > 3 for s in scores) / n:.0%} agree, {sum(s < 3 for s in scores) / n:.0%} disagree, {n} answers.{who}"
+
+
+def results_card(data, people, draft, gaps="", practice=False):
     total = sum(data["replied"].values())
-    lines = [f"{total} of {people} people replied ({total / people:.0%})."]
-    for q in data["questions"]:
-        n, scores = len(q["scores"]), [s for _, s in q["scores"]]
-        lines.append(f"• {q['text']} " + (f"{sum(s > 3 for s in scores) / n:.0%} agree, {n} answers." if n >= MIN else f"Hidden, fewer than {MIN} answers."))
-    blocks = [section("Draft results. Only you can see them."), section("\n".join(lines))]
+    first, *rest = lowest_first(data["questions"])
+    blocks = [section("Draft results. Only you can see them."
+                      + (" This is a practice run, so every reply except yours is made up." if practice else ""))]
+    if len(first["scores"]) >= MIN:
+        blocks.append(section(("Lowest score\n" if rest else "Score\n") + score_line(first)))
+    else:
+        rest = [first] + rest
+    if rest:
+        blocks.append(section("Other questions, lowest first\n" * (len(first["scores"]) >= MIN) + "\n".join("• " + score_line(q) for q in rest)))
+    blocks.append(section(f"Departments\n{gaps}")) if gaps else None
+    blocks.append(section(f"{total} of {people} people replied ({total / people:.0%})."))
     if draft["themes"]:
-        blocks.append(section(draft["headline"] + "\n" + "\n".join(
+        more = len(draft["themes"]) - TOP
+        blocks.append(section("What the comments say\n" + "\n".join(
             f"• {t['title']}: {len(t['comment_ids'])}" + (f" to {len(t['comment_ids']) + len(t['unsure_ids'])}" if t["unsure_ids"] else "") + " comments"
-            for t in sorted(draft["themes"], key=lambda t: -len(t["comment_ids"])))))
+            for t in sorted(draft["themes"], key=lambda t: -len(t["comment_ids"]))[:TOP]) + (f"\nand {more} more in the file" if more > 0 else "")))
     elif draft.get("unread"):
         blocks.append(section(draft["unread"]))
+    if draft["themes"]:
+        blocks.append(small("Comments were grouped by keyword, not by AI." if draft.get("by_keyword") else "Comments were grouped by Claude. Please check them."))
     blocks.append(small("The full page is in the file below. Approving removes the draft mark. It doesn't send the results to anyone."))
-    blocks.append(buttons(button("Approve results", "approve_results", style="primary"), *([button("Write the themes again", "redo")] if draft["themes"] else [])))
+    blocks.append(buttons(button("Approve results", "approve_results", style="primary"), *([button("Write the themes again", "redo")] if draft["themes"] and not draft.get("by_keyword") else [])))
     return blocks
 
 

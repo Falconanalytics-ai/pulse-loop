@@ -9,7 +9,7 @@ import pytest
 from slack_sdk.errors import SlackApiError
 
 from pulse import slack_views as see
-from pulse.ai import AIError, PlanAI, ScriptedAI
+from pulse.ai import PRACTICE, AIError, PlanAI, ScriptedAI
 from pulse.bot import Bot, people_from, practice_people, slack_users, token, wire
 from pulse.plugin import BANK
 
@@ -303,6 +303,48 @@ def test_practice_run_reaches_only_hr(world):
     app.press("HR", "close")
     page = slack.files[-1]["content"]
     assert "Practice run with made-up replies" in page and "sorted by keyword, not by AI" in page and "Meetings break up the day" in page
+
+
+def test_practice_comments_fit_the_questions(world, monkeypatch):
+    """Each category gets its own made-up comments, and the card says what sorted them and which score is lowest."""
+    slack = world.slack
+    bot, app = world.boot(practice=True, who=practice_people("HR"))
+    for n, (name, themes) in enumerate(PRACTICE.items()):
+        monkeypatch.setattr("pulse.bot.time.strftime", lambda f, n=n: f"survey{n}")
+        c = [x["name"] for x in BANK["categories"]].index(name)
+        choose(app, slack, {f"c{c}": [0, 1]})
+        card = json.dumps(slack.posted[-1].blocks)
+        assert "by keyword, without AI" in card and "Claude" not in card
+        app.press("HR", "approve", slack.card()["approve"])
+        app.press("HR", "close")
+        draft, data, _ = bot.results()
+        assert {t["title"] for t in draft["themes"]} == {t["title"] for t in themes} and data["aside"] == {"urgent": 1, "hold": 2}
+        card = json.dumps(slack.posted[-1].blocks)
+        assert "Lowest score" in card and "Departments" in card and "not by AI" in card and "redo" not in slack.card()
+        app.press("HR", "approve_results", slack.card()["approve_results"])
+
+
+def test_lowest_score_comes_first():
+    q = lambda text, *scores: {"text": text, "for": "everyone", "scores": [["Care", s] for s in scores]}       # noqa: E731
+    data = {"questions": [q("High", 5, 5, 5, 5, 5), q("Few", 1, 1), q("Low", 1, 1, 1, 5, 5)], "replied": {"Care": 5}}
+    draft = {"headline": "", "themes": [], "not_in_a_theme": []}
+    words = [b["text"]["text"] for b in see.results_card(data, 10, draft)[:3] if b["type"] == "section"]
+    assert "Low 40% agree, 60% disagree" in words[1] and words[2].index("High") < words[2].index("Few Hidden")
+
+
+def test_finds_claude_code(tmp_path, monkeypatch):
+    """npm's wrapper on Windows cuts long instructions short, so the bot looks for the program behind it."""
+    wrapper = tmp_path / "claude.cmd"
+    monkeypatch.setattr("pulse.ai.shutil.which", lambda name, path=None: None if path is None else str(wrapper))
+    with pytest.raises(AIError, match="too old"):
+        PlanAI().find()
+    real = tmp_path / "node_modules" / "@anthropic-ai" / "claude-code" / "bin" / "claude.exe"
+    real.parent.mkdir(parents=True)
+    real.touch()
+    assert PlanAI().find() == str(real)
+    monkeypatch.setattr("pulse.ai.subprocess.run", lambda *a, **k: types.SimpleNamespace(stdout='{"loggedIn": false}'))
+    with pytest.raises(AIError, match="not signed in"):
+        PlanAI().check()
 
 
 def test_people_file(tmp_path):
