@@ -11,10 +11,9 @@
     python -m pulse draw                  print the workflow as a Mermaid diagram
     python -m pulse reset                 delete this survey and its replies
 
-Set PULSE_AI=claude to use Claude, and PULSE_SEND=slack to deliver through Slack.
+Set PULSE_AI=claude to use Claude, or PULSE_AI=plan for Claude Code. To run it in Slack, see pulse/bot.py.
 """
 import csv
-import os
 import shutil
 import sys
 
@@ -23,7 +22,7 @@ import numpy as np
 from pulse import ROOT, effect
 from pulse.ai import AIError, get_ai
 from pulse.checks import MIN, theme_problems
-from pulse.graph import Survey, build
+from pulse.graph import Survey, build, wording
 from pulse.search import search
 from pulse.store import Store
 
@@ -41,18 +40,11 @@ def open_store():
 
 
 def open_survey(store):
-    send = lambda person, survey, questions: None                       # the made-up people need no message
-    if os.environ.get("PULSE_SEND") == "slack":
-        from slack_sdk import WebClient
-
-        from pulse.slack_app import sender
-        send = sender(WebClient(token=os.environ["SLACK_BOT_TOKEN"]), store.people.values())
-
     def log(step, drafts, problems):
         print(f"  {step}: " + ("passed" if not problems else "sent back"))
         for p in problems:
             print(f"      {p}")
-    return Survey(SURVEY, get_ai(), store, send, OUT / "progress.sqlite", log)
+    return Survey(SURVEY, get_ai(), store, lambda *a: None, OUT / "progress.sqlite", log)
 
 
 def pretend(store):
@@ -116,7 +108,7 @@ def main():
     if command == "tour":
         print("1. Draft and check the questions")
         survey.start(GOAL)
-        print("  waiting for HR:", *survey.state()["questions"], sep="\n      ")
+        print("  waiting for HR:", *wording(survey.state()["plan"]), sep="\n      ")
         print("\n2. HR approves, the survey goes out, people reply")
         survey.answer("approve")
         pretend(store)
@@ -144,9 +136,9 @@ def main():
     state = survey.state()
     print(f"  waiting at: {survey.waiting() or 'nothing'}   status: {state.get('status', 'drafting')}")
     if survey.waiting() == "hr_approves_questions":
-        print(*state["questions"], sep="\n")
+        print(*wording(state["plan"]), sep="\n")
     if survey.waiting() == "hr_approves_results":
-        for t in store.draft(SURVEY):
+        for t in store.draft(SURVEY)["themes"]:
             print(f"    {len(t['comment_ids']):>3} people  {t['title']}. {t['summary']}")
     if state.get("status") == "published":
         show_result(store.result(SURVEY))

@@ -59,6 +59,37 @@ def form_choices(sizes):
     return dict(sorted(big.items())), small
 
 
+def employees(records, col, contractors=False, no_names=False):
+    """Who to survey: [(row number, department)], every name in the file, and who was left out."""
+    get = lambda r, f: r.get(col[f], "") if col[f] else ""           # noqa: E731
+
+    left_out, kept, names, seen = Counter(), [], set(), set()
+    for n, r in enumerate(records):
+        # "Dana Whitlock (On Leave)" and "Whitlock, Dana" both happen.
+        full = get(r, "name") or f"{get(r, 'first')} {get(r, 'last')}"
+        words = [w for w in re.split(r"[\s,]+", re.sub(r"\([^)]*\)", "", full)) if len(w) > 1]
+        if not words and not (no_names and any(r.values())):
+            left_out["blank row"] += 1
+            continue
+        names.update(words)                                         # everyone, because comments mention leavers too
+        key = get(r, "id") or (n if no_names else full.lower())
+        status, kind = get(r, "status").lower(), get(r, "type").lower()
+        if key in seen:
+            left_out["listed twice"] += 1
+        elif re.search(r"terminat|inactive|former|separated|retired|^(no|n|t|false|0)$", status):
+            left_out["no longer employed"] += 1
+        elif "leave" in status or "on leave" in full.lower() or get(r, "leave").lower() in ("yes", "y", "true", "1", "on leave"):
+            left_out["on leave"] += 1
+        elif not contractors and re.search(r"contract|contingent|temp|agency|consultant|vendor", kind):
+            left_out["contractor"] += 1
+        elif not clean_unit(get(r, "department")):
+            left_out["no department"] += 1
+        else:
+            kept.append((n, clean_unit(get(r, "department"))))
+        seen.add(key)
+    return kept, names, left_out
+
+
 def save(out, sizes, names, **told):
     """Write what later steps need, and print what Claude may see."""
     big, merged = form_choices(sizes)
@@ -105,32 +136,8 @@ def main():
         col.update(name=None, first=None, last=None)
     elif not col["name"] and not (col["first"] and col["last"]):
         sys.exit("No name column found. They are used to remove names from comments. Add --use name=\"...\", or --no-names to go on without them.")
-    get = lambda r, f: r.get(col[f], "") if col[f] else ""           # noqa: E731
-
-    left_out, sizes, names, seen = Counter(), Counter(), set(), set()
-    for n, r in enumerate(records):
-        # "Dana Whitlock (On Leave)" and "Whitlock, Dana" both happen.
-        full = get(r, "name") or f"{get(r, 'first')} {get(r, 'last')}"
-        words = [w for w in re.split(r"[\s,]+", re.sub(r"\([^)]*\)", "", full)) if len(w) > 1]
-        if not words and not (a.no_names and any(r.values())):
-            left_out["blank row"] += 1
-            continue
-        names.update(words)                                         # everyone, because comments mention leavers too
-        key = get(r, "id") or (n if a.no_names else full.lower())
-        status, kind = get(r, "status").lower(), get(r, "type").lower()
-        if key in seen:
-            left_out["listed twice"] += 1
-        elif re.search(r"terminat|inactive|former|separated|retired|^(no|n|t|false|0)$", status):
-            left_out["no longer employed"] += 1
-        elif "leave" in status or "on leave" in full.lower() or get(r, "leave").lower() in ("yes", "y", "true", "1", "on leave"):
-            left_out["on leave"] += 1
-        elif not a.include_contractors and re.search(r"contract|contingent|temp|agency|consultant|vendor", kind):
-            left_out["contractor"] += 1
-        elif not clean_unit(get(r, "department")):
-            left_out["no department"] += 1
-        else:
-            sizes[clean_unit(get(r, "department"))] += 1
-        seen.add(key)
+    kept, names, left_out = employees(records, col, a.include_contractors, a.no_names)
+    sizes = Counter(department for _, department in kept)
     if not sizes:
         sys.exit("Nobody is left to survey. Check the status and department columns.")
 

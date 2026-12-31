@@ -6,9 +6,46 @@ Run an employee pulse survey by chatting with Claude. Start from a Workday expor
 
 Everything here uses a made-up company. No real employer's data or code was used.
 
-> **Status.** The commands behind phase 1 are tested on a messy made-up export. Two sample runs have been completed in Claude, the second with the question library. The latest changes have not been run there yet. It has not yet been run with a real form or a real Slack or Teams workspace. Try the sample first, then a small real group.
+> **Status.** The commands behind phase 1 are tested on a messy made-up export. Two sample runs have been completed in Claude, the second with the question library. The latest changes have not been run there yet. The Slack bot passes its tests against a stand-in for Slack, and has not yet run in a real workspace. It has not yet been run with a real form or a real Slack or Teams workspace. Try the sample first, then a small real group.
 
-## For HR: install it and run it
+## Two ways to run it
+
+| | In Claude Cowork | Slack bot |
+|---|---|---|
+| **Who sets it up** | HR, by installing a plugin | IT or a technical colleague, once |
+| **HR's work for each survey** | Build a form from Claude's text, share the link, download the replies | Choose questions, approve, approve the results |
+| **How employees get it** | A link in any chat tool or email | A direct message from the bot, with an Answer button |
+| **Does it know who replied?** | No | Yes, so it can remind people. Names aren't saved with answers |
+| **Can HR read raw comments?** | Yes, in the form | No, unless someone opens the bot's file |
+| **Best for** | Trying it, or companies without Slack | Regular surveys |
+
+## The Slack bot
+
+HR opens the app in Slack and presses **Start a survey**. They tick questions, change the wording, choose departments and approve. The bot messages each person, reminds the ones who haven't answered, closes on time, and gives HR a draft results page to approve.
+
+### Try it alone, in about 10 minutes
+
+A practice run sends the survey only to you, then adds replies from a made-up company. You need Python 3.12 or newer and a Slack workspace where you can install apps.
+
+1. In a terminal, go to this folder and run `bash start.sh practice`.
+2. It prints a link that creates the Slack app with the right permissions. Open it, choose your workspace, then **Create** and **Install**.
+3. Paste the two tokens it asks for. They are saved in a file called `.env` on your computer, and nowhere else.
+4. In Slack, open **Pulse Survey** under Apps and press **Start a survey**.
+
+### Run a real one
+
+`bash start.sh people.xlsx`, with an employee export that has work email, department and, ideally, name and status columns. The bot matches people to Slack by email and leaves out leavers, people on leave and contractors. You need at least 5 replies to see anything.
+
+- The computer has to stay on while the survey is open, so a company would run it on a small server. If it stops, start it again and it carries on without messaging anyone twice.
+- For the comments, a company should use its own Claude API key (choice 3 at setup). Choice 2 uses Claude Code with your own plan, and is for testing. Without AI, everything works except the themes.
+- `bash start.sh reset` deletes every survey and reply.
+- Before a real survey, agree the wording in `config/settings.yaml` and what happens to serious comments with your legal and employee relations teams. The bot doesn't save those comments or tell anyone. It shows the person who to contact. In some places, a company that receives a report has to act on it.
+
+### What LangGraph does here
+
+It keeps the survey's place for days, through restarts. It also makes the order fixed: there is no path to sending except through HR's approval. If themes fail the checks, it sends them back to Claude, up to three times. It doesn't talk to Slack, pick questions or write themes. Ordinary code and Claude do those.
+
+## In Claude Cowork: install it and run it
 
 You need a paid Claude plan with Cowork, your company's approval to use employee data in Claude, and Microsoft Forms or Google Forms.
 
@@ -78,7 +115,7 @@ You need a paid Claude plan with Cowork, your company's approval to use employee
 | Phase | For | What it adds | Built with | State |
 |---|---|---|---|---|
 | **1. Ask and listen** | HR, no technical help | A survey run from a chat with Claude | Claude plugin, a form | Ready to try |
-| **2. Run by itself** | A company that surveys every month | A Slack bot: answers inside Slack, no form to export, nobody asked twice | LangGraph, Claude API | Works on made-up data. Not yet run with live Claude or Slack |
+| **2. Run by itself** | A company that surveys regularly | A Slack bot: direct messages, answers inside Slack, no form, reminders | LangGraph, Slack, Claude | Ready to try in a test workspace |
 | **3. Did it work?** | Teams that act on the results | Tests whether a change helped, or everyone just had a better month | Causal inference | Works on made-up data |
 
 Evals run through all three. They test the rules with mistakes made on purpose.
@@ -113,7 +150,7 @@ These come from testing phases 2 and 3 on the made-up company. Run `python -m ev
 
 **8. Show the doubt instead of hiding it.** A third run counted 7. Five comments clearly say there is too much work, and four more could be read either way, such as "Skipping lunch is normal here now." So Claude must write down what counts before it counts, and list the unclear comments for HR to settle. Until then the page shows "5 to 9". We haven't yet measured how much this steadies the counts from run to run.
 
-## Phases 2 and 3, for developers
+## For developers
 
 You need Python 3.12 or newer. No AI key and no Slack are needed to look around, because a scripted stand-in plays the AI.
 
@@ -128,22 +165,22 @@ python -m pulse tour               # the whole loop in a few seconds
 
 ```mermaid
 graph LR
-  A[Draft questions] --> B{Check}
-  B -- problems --> A
+  A[HR chooses questions in Slack] --> B{Check}
   B --> C([HR approves])
-  C -- change it --> A
-  C --> D[Send in Slack]
+  C -- change it --> B
+  C --> D[Message each person]
   D --> E([Wait for replies])
-  E --> F[Find themes]
+  E -- halfway --> R[Remind] --> E
+  E -- time is up --> F[Claude finds themes]
   F --> G{Check}
   G -- problems --> F
   G --> H([HR approves])
-  H --> I[Share results]
+  H --> I[Final page]
   I --> J[Try a change in waves]
   J --> K[Did it work?]
 ```
 
-Rounded steps wait for a person. After three failed checks, a person takes over. The last two steps are separate from the LangGraph workflow, because they happen over months.
+Rounded steps wait for a person. After three failed checks, the themes are left out. In the terminal version, Claude can also draft the questions. The last two steps are separate from the LangGraph workflow, because they happen over months.
 
 Read the code in this order. Each file starts with what it does and why.
 
@@ -155,7 +192,9 @@ Read the code in this order. Each file starts with what it does and why.
 | `pulse/ai.py` | The only file that talks to Claude |
 | `pulse/effect.py` | Did the change work? |
 | `pulse/search.py` | Finds comments that match a question |
-| `pulse/slack_app.py` | Sends the survey and receives replies |
+| `pulse/bot.py` | The Slack bot: connects Slack, the workflow and the saved replies |
+| `pulse/slack_views.py` | Every message and window people see in Slack |
+| `pulse/plugin.py` | Reuses the Cowork plugin's checks and results page |
 | `plugin/` | Phase 1. `SKILL.md` holds the conversation, and `scripts/` the counting and privacy rules |
 | `evals/run.py` | Tests the checks and shows where they fail |
 
@@ -164,32 +203,17 @@ Read the code in this order. Each file starts with what it does and why.
 It is stricter than the form, because no person sees a raw comment.
 
 - **Confidential, not anonymous.** The bot knows who replied, so nobody is asked twice. The name is not saved with the answer.
-- Scores are saved with a team. Comments are saved separately, with no team, score or time.
+- Scores are saved with a department. Comments are saved separately, with no department, score or time.
 - Names, emails, phone numbers and employee IDs are replaced before a comment is saved or sent to the AI.
 - If someone gives themselves away ("I'm the only payroll analyst"), only the score is kept.
 - If a comment sounds serious, it is not saved, and the person is told so and shown who to contact.
-
-### Turn on phase 2
-
-1. **Agree the rules.** Edit `config/settings.yaml`: the smallest group you will show, the support contacts, and the promise employees read before answering.
-2. **Settle the serious comments with your legal and employee relations teams.** This version does not save them or tell anyone. In some places, a company that receives a report has to act on it, so this may be the wrong choice for you.
-3. **Add your people.** Replace `data/people.csv`, including each person's Slack ID.
-4. **Turn on Claude.** Use an account your company has approved for employee data.
-   ```bash
-   ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
-   export PULSE_AI=claude
-   python -m evals.run --live     # check its themes before you trust them
-   ```
-   The default model, `claude-opus-5-6`, keeps requests for 30 days. Check that with your privacy team, or set `PULSE_MODEL`.
-5. **Turn on Slack.** Create a Slack app with the `chat:write` permission, Socket Mode and interactivity. Set `SLACK_BOT_TOKEN` and `SLACK_APP_TOKEN`, run `python -m pulse.slack_app` in one window, and use `PULSE_SEND=slack` with the commands above in another. Try it on yourself first.
-6. **Plan the rollout before you announce it.** `plan_waves` in `pulse/effect.py` puts teams in a random order. Put each month's team scores in `data/team_scores.csv`.
 
 ## Limits
 
 - The word lists are English only and easy to fool. Nicknames and people outside the company are not recognised.
 - Someone may still recognise a colleague's writing style, which is why themes are never quotes.
+- Whoever can watch the bot's files while replies arrive could work out who wrote what. Limit who has access.
 - In phase 1, a Google form without sign-in can't stop someone answering twice. The tool warns you when a department has more replies than people.
-- Whoever can watch the database while replies arrive could work out who wrote what. Limit who has access.
 - If sending stops in the instant between Slack accepting a message and us recording it, that one person gets it again.
 - The check assumes waiting teams are unaffected. Meeting-free mornings may also free up people they work with, which would make the change look smaller than it is.
 - People rate their own focus, and they know they got the change. A better mood about the survey can look like an effect.

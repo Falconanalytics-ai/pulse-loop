@@ -13,8 +13,8 @@ from pulse import ROOT, SETTINGS, effect
 from pulse.__main__ import GOAL, read, team_scores
 from pulse.ai import ScriptedAI
 from pulse.checks import MIN, screen
-from pulse.graph import Survey
-from pulse.slack_app import thanks
+from pulse.graph import Survey, wording
+from pulse.slack_views import thanks
 from pulse.store import Store
 from scripts.make_data import STARTS, TRUTH
 
@@ -30,7 +30,7 @@ def main():
         store = Store(Path(tmp) / "r.sqlite", read("people.csv"))
         survey = Survey("demo", ScriptedAI(), store, lambda *a: None, Path(tmp) / "p.sqlite", lambda *a: log.append(a))
         survey.start(GOAL)
-        questions = survey.state()["questions"]
+        questions = wording(survey.state()["plan"])
         survey.answer("approve")
         for r in read("replies.csv"):
             store.reply("demo", r["person"], int(r["score"]), r["comment"])

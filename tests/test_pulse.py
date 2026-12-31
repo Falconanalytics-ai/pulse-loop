@@ -1,4 +1,3 @@
-import json
 import types
 
 import numpy as np
@@ -9,7 +8,6 @@ from pulse import effect
 from pulse.ai import AIError, ClaudeAI, ScriptedAI
 from pulse.checks import hide_small, question_problems, screen, theme_problems
 from pulse.graph import Survey
-from pulse.slack_app import handle_reply, message, sender, thanks
 from pulse.store import Store
 from scripts.make_data import STARTS, TRUTH, simulate
 
@@ -43,7 +41,7 @@ def test_whole_loop_survives_restarts(world):
     assert world.survey().waiting() == "hr_approves_results" and world.store.result("s1") is None
     world.survey().answer("approve")
     result = world.store.result("s1")
-    assert result["replies"] == 24 and [t["people"] for t in result["themes"]] == [24]
+    assert result["replies"] == 24 and result["score"] and [t["people"] for t in result["themes"]] == [24]
     assert len(world.sent) == 24
 
 
@@ -141,22 +139,6 @@ def test_effect_by_hand():
     assert np.isnan(effect.effect(scores, np.array([2, 2])))        # nobody left to compare with
 
 
-def test_slack(world):
-    world.store.invite("s1")
-    posted = []
-    client = types.SimpleNamespace(chat_postMessage=lambda **k: posted.append(k))
-    sender(client, PEOPLE)("E103", "s1", ["Score?", "Why?"])
-    assert posted[0]["channel"] == "U3" and json.dumps(message("s1", ["Score?", "Why?"]))
-
-    def payload(score, comment):
-        return {"user": {"id": "U3"}, "actions": [{"value": "s1"}], "state": {"values": {
-            "score": {"score": {"selected_option": score and {"value": score}}}, "comment": {"comment": {"value": comment}}}}}
-    by_slack = {p["slack_id"]: p["id"] for p in PEOPLE}
-    assert handle_reply(payload(None, None), world.store, by_slack) is None
-    assert handle_reply(payload("4", None), world.store, by_slack) == thanks("ok")
-    assert handle_reply(payload("4", None), world.store, by_slack) == thanks("already")
-
-
 def test_claude_requests_and_failures():
     calls = []
 
@@ -169,6 +151,7 @@ def test_claude_requests_and_failures():
     assert ai.draft_questions("focus", ["old"], ["too long"], "") == ["A.", "B?"]
     assert "too long" in calls[0]["messages"][0]["content"]
     assert reply('{"themes": []}').write_themes({"c1": "hi"}, []) == []
+    assert "Which" in str(reply('{"themes": [], "headline": "x"}').write_report("Which?", {"c1": "hi"}, ["bad"])) or "Which?" in calls[-1]["messages"][0]["content"]
     for bad in (reply("not json"), reply("{}", "refusal")):
         with pytest.raises(AIError):
             bad.write_themes({"c1": "hi"}, [])

@@ -232,23 +232,17 @@ def department_table(shared, replied, heads):
             " ".join(found) or "No department clearly differs from the rest. Small gaps here are likely to be chance.")
 
 
-def report(a):
-    roster, data = (json.loads(Path(p).read_text("utf-8")) for p in (a.roster, a.replies))
-    draft, comments = json.loads(Path(a.themes).read_text("utf-8")), data["comments"]
-    total = sum(data["replied"].values())
-    if total < MIN:
-        sys.exit(f"Only {total} people replied. Nothing can be shown for fewer than {MIN}.")
-    if problems := draft_problems(draft, roster, comments):
-        sys.exit("NOT WRITTEN. Fix the themes and run this again:\n" + "\n".join(f"- {p}" for p in problems))
-
-    e = html.escape
+def results_page(roster, data, draft, label="", approved=False):
+    """The results page as HTML. Check the draft with draft_problems first."""
+    e, unread = html.escape, draft.get("unread")                    # set when nobody and nothing has sorted the comments
+    total, comments = sum(data["replied"].values()), data["comments"]
     themes = sorted(draft["themes"], key=lambda t: -len(t["comment_ids"]))
     unsure = {t["title"]: len(t.get("unsure_ids", [])) for t in themes}
     top = max((len(t["comment_ids"]) + unsure[t["title"]] for t in themes), default=1)
     bars = "".join(f"<li><p class=t><b>{e(t['title'])}</b><b>{len(t['comment_ids'])}{f" to {len(t['comment_ids']) + unsure[t['title']]}" if unsure[t['title']] else ''}</b></p>"
                    f"<div class=c><i style='width:{100 * len(t['comment_ids']) / top:.1f}%'></i><i class=m style='width:{100 * unsure[t['title']] / top:.1f}%'></i></div>"
-                   f"<p>{e(t['summary'])} Counted: {e(t['counts_if'])}</p></li>" for t in themes) or f"<li><p>No theme was raised by {MIN} or more people.</p></li>"
-    if loose := len(draft.get("not_in_a_theme", [])):
+                   f"<p>{e(t['summary'])} Counted: {e(t['counts_if'])}</p></li>" for t in themes) or f"<li><p>{e(unread or f'No theme was raised by {MIN} or more people.')}</p></li>"
+    if (loose := len(draft.get("not_in_a_theme", []))) and not unread:
         bars += f"<li><p>{loose} comment{'s' if loose > 1 else ''} didn't fit any theme.</p></li>"
     shared = [q for q in data["questions"] if q["for"] == "everyone"]
     split = sum(q["for"] != "everyone" and len(q["for"]) > 1 for q in data["questions"])
@@ -257,25 +251,36 @@ def report(a):
     aside = data["aside"]["urgent"] + data["aside"]["hold"]
     merged = roster.get("merged", [])
     about = f"{OTHER} combines {' and '.join([', '.join(merged[:-1]), merged[-1]] if len(merged) > 1 else merged)}, so no small department stands out." if merged else ""
-    figures = [(f"{total / roster['people']:.0%}", f"replied, {total:,} of {roster['people']:,} people"), (str(len(comments)), "comments read")]
+    figures = [(f"{total / roster['people']:.0%}", f"replied, {total:,} of {roster['people']:,} people"), (str(len(comments)), "comments not sorted" if unread else "comments read")]
     lead = (shared or data["questions"])[0]
     if len(lead["scores"]) >= MIN:
         agree = sum(s > 3 for _, s in lead["scores"]) / len(lead["scores"])
         figures.insert(0, (f"{agree:.0%}", f"agree: {lead['text']}"))
     page = (Path(__file__).parent / "results.html").read_text("utf-8")
-    for key, value in {"HEADLINE": e(draft["headline"]), "LABEL": f"<p class=l>{e(a.label)}</p>" if a.label else "", "QUESTIONS": question_rows, "OPEN": e(data["open_question"] or ""), "THEMES": bars,
+    for key, value in {"HEADLINE": e(draft["headline"]), "LABEL": f"<p class=l>{e(label)}</p>" if label else "", "QUESTIONS": question_rows, "OPEN": e(data["open_question"] or ""), "THEMES": bars,
                        "TABLE": table_html, "FIGURES": "".join(f"<div><b>{v}</b><span>{e(l)}</span></div>" for v, l in figures),
                        "GAP": e(gaps), "ABOUT": e(about) if shared else "",
-                       "STATE": "" if a.approved else "<p class=d>Draft. HR has not approved this yet.</p>",
+                       "STATE": "" if approved else "<p class=d>Draft. HR has not approved this yet.</p>",
                        "NEXT": f"<section class=n><div><h2>A change to consider</h2><p>{e(draft['next_step'])}</p><p>Suggested by AI, for HR to decide. To see if it helped, ask the same question again later.</p></div></section>" if draft.get("next_step") else "",
                        "NOTE": (f"{1 - total / roster['people']:.0%} of people didn't reply, and they may feel differently. " if total < roster["people"] else "")
                                + (f"Only {len(comments)} of {total} replies had a comment we could use, so themes show what came up, not how common it is. " if len(comments) < total / 2 else "")
-                               + "Themes count comments, and one comment can support more than one theme. "
+                               + ("" if unread else "Themes count comments, and one comment can support more than one theme. ")
                                + ("A range such as 5 to 9 means some comments could be read either way. " if any(unsure.values()) else "") + f"Nothing is shown for fewer than {MIN} people. "
                                + (f"{aside} comment{'s were' if aside > 1 else ' was'} left out because of what {'they' if aside > 1 else 'it'} contained. " if aside else "")
-                               + ("Themes were written with AI and approved by HR." if a.approved else "Themes were written with AI.")}.items():
+                               + ("" if unread else "Themes were sorted by keyword, not by AI." if draft.get("by_keyword") else
+                                  "Themes were written with AI and approved by HR." if approved else "Themes were written with AI.")}.items():
         page = page.replace("{{" + key + "}}", value)
-    Path(a.out).write_text(page, "utf-8")
+    return page
+
+
+def report(a):
+    roster, data = (json.loads(Path(p).read_text("utf-8")) for p in (a.roster, a.replies))
+    draft, total = json.loads(Path(a.themes).read_text("utf-8")), sum(data["replied"].values())
+    if total < MIN:
+        sys.exit(f"Only {total} people replied. Nothing can be shown for fewer than {MIN}.")
+    if problems := draft_problems(draft, roster, data["comments"]):
+        sys.exit("NOT WRITTEN. Fix the themes and run this again:\n" + "\n".join(f"- {p}" for p in problems))
+    Path(a.out).write_text(results_page(roster, data, draft, a.label, a.approved), "utf-8")
     print(f"Wrote {a.out}")
 
 
