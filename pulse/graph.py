@@ -92,6 +92,7 @@ def build(ai, store, send, checkpointer=None, log=lambda *a: None, remind=lambda
         answer = interrupt({"ask": "Close the survey?"})        # stays here for days, using nothing
         if answer["decision"] == "remind":
             return {"decision": "remind"}
+        store.close(s["survey"])
         return {"decision": "close", "problems": [], "tries": 0, "status": "closed" if store.reply_count(s["survey"]) >= MIN else "too few replies"}
 
     def send_reminder(s):

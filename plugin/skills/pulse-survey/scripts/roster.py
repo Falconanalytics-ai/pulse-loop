@@ -59,6 +59,11 @@ def form_choices(sizes):
     return dict(sorted(big.items())), small
 
 
+def too_small(sizes):
+    """Departments that get no results of their own."""
+    return sorted(d for d, n in sizes.items() if n < SAFE_SIZE)
+
+
 def employees(records, col, contractors=False, no_names=False):
     """Who to survey: [(row number, department)], every name in the file, and who was left out."""
     get = lambda r, f: r.get(col[f], "") if col[f] else ""           # noqa: E731
@@ -95,7 +100,7 @@ def save(out, sizes, names, **told):
     big, merged = form_choices(sizes)
     choices = dict(big, **({OTHER: sum(merged.values())} if merged else {}))
     Path(out).parent.mkdir(parents=True, exist_ok=True)
-    Path(out).write_text(json.dumps({"names": sorted(names), "departments": sorted(sizes), "choices": choices, "merged": sorted(merged), "people": sum(sizes.values())}), "utf-8")
+    Path(out).write_text(json.dumps({"names": sorted(names), "departments": sorted(sizes), "choices": choices, "merged": sorted(merged), "small": too_small(sizes), "people": sum(sizes.values())}), "utf-8")
     no_names = {} if names else {"tell_HR": "There is no list of names, so names in comments can't be looked up. Words that look like names are removed instead, and some will slip through."}
     print(json.dumps({"people_to_survey": sum(sizes.values()), **told, "form_choices": [*choices, SKIP], "people_per_choice": choices,
                       "merged_because_small": sorted(merged), **no_names}, indent=2, ensure_ascii=False))

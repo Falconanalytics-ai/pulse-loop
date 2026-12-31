@@ -15,6 +15,7 @@ import getpass
 import json
 import random
 import re
+import secrets
 import shutil
 import sys
 import threading
@@ -35,6 +36,7 @@ from pulse.store import Store
 
 OUT, ENV = ROOT / "out", ROOT / ".env"
 EMAIL = ["email", "work email", "email address", "primary work email", "email primary work", "business email", "company email", "work email address"]
+PRACTICE_LOW = "Customer Support"
 RUNNING = {"hr_approves_questions": "A survey is waiting for your approval. See the Messages tab.", "wait_for_replies": "A survey is open. See the Messages tab.",
            "hr_approves_results": "Draft results are waiting for you. See the Messages tab."}
 
@@ -45,16 +47,43 @@ class Bot:
         self.client, self.listing, self.hr, self.ai, self.practice = client, listing, set(hr), ai, practice
         self.sorter = ai and ai.name                                # who groups the comments, so employees are told the truth
         self.store = Store(Path(place) / "slack-replies.sqlite", people, [d for d in listing["departments"] if d])
+        self.store.keep_departments = True
         self.store.names = listing["names"]
+        self.link = Path(place) / "slack-people.json"               # {Slack id: code}. The only place that joins the two
+        self.everyone, self.code = people, {}
         self.progress = Path(place) / "slack-progress.sqlite"
-        self.by_slack = {p["slack_id"]: p["id"] for p in people if p["slack_id"]}
         self.busy = threading.RLock()                               # one step of the survey at a time
         self.later = later or (lambda job: threading.Thread(target=job, daemon=True).start())
+        self.give_codes()
         self.survey = self.open(self.store.latest())
+        self.forget_people()
 
     def open(self, name):
         return name and Survey(name, self.ai, self.store, self.send, self.progress, remind=self.remind,
                                log=lambda step, _, problems: print(f"  {step}: {'passed' if not problems else 'sent back, ' + '; '.join(problems)}"))
+
+    # --- who is who
+    def give_codes(self):
+        """Everyone is a random code in the files that say who was messaged and who replied. A hash of a name or an email wouldn't
+        do: anyone with the employee list could work out the same hash. Answers and comments carry no code at all."""
+        if self.link.exists():
+            saved = json.loads(self.link.read_text("utf-8"))
+        else:                                                       # a survey from an earlier version, still open, keeps the ids it started with
+            started = self.store.known(self.store.latest())
+            saved = {p["slack_id"] or p["id"]: p["id"] for p in self.everyone if p["id"] in started}
+        self.code = {key: saved.get(key) or secrets.token_hex(8) for key in (p["slack_id"] or p["id"] for p in self.everyone)}
+        new = self.link.with_suffix(".new")
+        new.touch(mode=0o600)
+        new.write_text(json.dumps(saved | self.code), "utf-8")
+        new.replace(self.link)                                      # whole or not at all
+        self.store.people = {self.code[key]: {**p, "id": self.code[key]} for p in self.everyone for key in [p["slack_id"] or p["id"]]}
+        self.by_slack = {p["slack_id"]: code for code, p in self.store.people.items() if p["slack_id"]}
+
+    def forget_people(self):
+        """Once a survey has closed, nobody needs to know who replied. Delete the link and use new codes next time."""
+        if self.survey and self.link.exists() and self.store.is_closed(self.survey.id) and self.store.known(self.survey.id) & set(self.code.values()):
+            self.link.unlink()
+            self.give_codes()
 
     # --- messages
     def say(self, blocks, words):
@@ -98,6 +127,8 @@ class Bot:
                 self.say([see.section("Something went wrong and the survey has paused. Nobody will be messaged twice. The details are in the window where the bot runs."),
                           see.buttons(see.button("Try again", "again", style="primary"))], "The survey has paused")
                 return True
+            finally:
+                self.forget_people()
             self.show()
             return True
 
@@ -113,7 +144,7 @@ class Bot:
                 self.say(see.open_card(*self.store.invited(self.survey.id), s["closes_at"], self.practice), "The survey is open")
         elif at == "hr_approves_results":
             draft, data, people = self.results()
-            self.say(see.results_card(data, people, draft, department_gaps(data, self.listing["choices"]), self.practice), "Draft results are ready")
+            self.say(see.results_card(data, people, draft, department_gaps(data, self.listing), self.practice), "Draft results are ready")
             self.upload("pulse-results-draft.html")
         elif s["status"] == "published":
             self.say([see.section("Approved. The final page is below, ready for you to share. Tell employees what you heard, what will change and by when.")], "Results approved")
@@ -180,18 +211,31 @@ class Bot:
             self.step(lambda: s.answer("remind"), "wait_for_replies")
 
     def pretend(self):
-        """Practice only: replies from the made-up company, with comments that fit the questions."""
+        """Practice only: replies from the made-up company, with comments that fit the questions.
+
+        Customer Support scores lower, and one topic comes only or mostly from there, so there is a difference to find.
+        """
         rng, plan, rows = random.Random(1), self.survey.state()["plan"], read_sample("replies.csv")
-        about = [c["name"] for c in BANK["categories"] if any(q["text"] in c["questions"] for q in plan["questions"])]
-        if about and "Focus time" not in about:                     # replies.csv is about focus time. Keep only what shows how names and serious comments are handled
-            for r in rows:
-                r["comment"] = r["comment"] if screen(r["comment"], self.store.names)[0] != "ok" else ""
-        new = [c for a in about for t in PRACTICE.get(a, []) for c in t["comments"]]
-        for r, comment in zip(rng.sample([r for r in rows if not r["comment"]], len(new)), new):
-            r["comment"] = comment
-        for r in rows:
-            scores = {i: int(r["score"]) if i == 0 else min(5, max(1, round(rng.gauss(3.2, 1.1)))) for i, _ in see.questions_for(plan, self.store.people[r["person"]]["department"])}
-            self.store.reply(self.survey.id, r["person"], scores, r["comment"] if plan["open_question"] else "")
+        rows += [{"person": p["id"], "comment": "We hear about contracts too late."} for p in self.everyone if p["id"].startswith("legal")]
+        place = {r["person"]: self.store.people[self.code[r["person"]]]["department"] for r in rows}
+        about = [c["name"] for c in BANK["categories"] if any(q["text"] in c["questions"] for q in plan["questions"])] or ["Focus time"]
+        aside = {r["person"]: r["comment"] for r in rows if r["comment"] and screen(r["comment"], self.store.names)[0] != "ok"}      # shows how these are handled
+        support, others = [], []
+        for a in about:
+            if a in PRACTICE:
+                first, *rest = PRACTICE[a]
+                support += first["comments"]
+                others += [c for t in rest for c in t["comments"]]
+            else:                                                   # replies.csv is about focus time
+                for c in (r["comment"] for r in read_sample("replies.csv") if r["comment"] and r["person"] not in aside):
+                    (support if re.search(r"ping|chat|channel|message|notification", c, re.I) else others).append(c)
+                others += [support.pop(), support.pop()]
+        free = [p for p in rng.sample(list(place), len(place)) if p not in aside]
+        wrote = aside | dict(zip([p for p in free if place[p] == PRACTICE_LOW], support)) | dict(zip([p for p in free if place[p] != PRACTICE_LOW], others))
+        for person, where in place.items():
+            low = where == PRACTICE_LOW
+            scores = {i: min(5, max(1, round(rng.gauss(2.6 if low else 3.3, 1.1)))) for i, _ in see.questions_for(plan, where)}
+            self.store.reply(self.survey.id, self.code[person], scores, wrote.get(person, "") if plan["open_question"] else "")
 
     # --- what employees do
     def answer_form(self, user, survey, where):
@@ -327,14 +371,17 @@ def slack_users(client):
 def listing(sizes, names):
     big, merged = roster.form_choices(sizes)
     choices = dict(big, **({roster.OTHER: sum(merged.values())} if merged else {}))
-    return {"names": sorted(names), "departments": sorted(sizes), "choices": choices, "merged": sorted(merged)}
+    return {"names": sorted(names), "departments": sorted(sizes), "choices": choices, "merged": sorted(merged), "small": roster.too_small(sizes)}
 
 
 def practice_people(hr_id):
-    """The made-up company, plus you in its largest department."""
+    """The made-up company, a Legal team of 5, and you in the largest department."""
     people = [{**p, "team": "", "slack_id": ""} for p in read_sample("people.csv")]
     me = {"id": "you", "name": "", "team": "", "department": Counter(p["department"] for p in people).most_common(1)[0][0], "slack_id": hr_id}
-    return people + [me], listing(Counter(p["department"] for p in people + [me]), {w for p in people for w in p["name"].split()})
+    legal = [{"id": f"legal{n}", "name": "", "team": "", "department": "Legal", "slack_id": ""} for n in range(5)]       # too small to get its own results
+    everyone = people + legal + [me]
+    about = listing(Counter(p["department"] for p in everyone), {w for p in people for w in p["name"].split()})
+    return [{**p, "department": roster.OTHER if p["department"] in about["merged"] else p["department"]} for p in everyone], about
 
 
 def people_from(path, users):

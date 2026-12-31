@@ -21,7 +21,7 @@ from collections import Counter
 from pathlib import Path
 
 from checks import MIN, hide_small, mask_likely_names, screen, theme_problems
-from roster import OTHER, SKIP
+from roster import OTHER, SAFE_SIZE, SKIP
 from table import plain, table
 
 ABOUT_PERSON = r"^(name|full name|email|email address|username|user name|respondent|responder s email|last name|first name)$"
@@ -202,11 +202,22 @@ def question_block(q, questions_split):
     return head + f"{len(scores)} answers, average {sum(scores) / len(scores):.1f} out of 5</p><div class=bar>{bar}</div><p class=k>{words}</p>{each_department(q, questions_split)}</li>"
 
 
+def together(roster):
+    """What to call the small departments and the one they are combined with."""
+    merged = roster.get("merged", [])
+    return " and ".join(merged) + ", combined" if 0 < len(merged) < 4 else OTHER
+
+
+def small_lines(roster):
+    """Names each department that is too small, so nobody wonders where it went."""
+    return [f"{d} has fewer than {SAFE_SIZE} people, so it gets no scores or comments of its own. Its scores count in the company total." for d in roster.get("small", [])]
+
+
 def department_table(shared, replied, heads):
-    """Averages by department, for the questions everyone got. Returns the table and a line on real gaps."""
+    """Averages by department, for the questions everyone got. Returns the table and lines on the gaps."""
     if not shared:
-        return "", "No question went to everyone, so departments can't be compared."
-    e, found, cells, scored = html.escape, [], {}, {}
+        return "", ["No question went to everyone, so departments can't be compared."]
+    e, found, lows, cells, scored = html.escape, [], {}, {}, {}
     for q in shared:
         groups = {}
         for d, s in q["scores"]:
@@ -217,8 +228,9 @@ def department_table(shared, replied, heads):
     clear = [d for d in replied if all((c := cells[q["text"]].get(d)) and c["people"] for q in shared)]
     shown = [d for d in clear if d != SKIP]
     for q in shared:
-        found += [f"{g} scores {'higher' if m > o else 'lower'} than everyone else on \u201c{q['text']}\u201d: {m:.1f} against {o:.1f}, more than chance would explain."
-                  for g, m, o in stands_out(scored[q["text"]], shown, len(shown) * len(shared))]
+        gaps = stands_out(scored[q["text"]], shown, len(shown) * len(shared))
+        found += [f"{g} scores higher than everyone else on \u201c{q['text']}\u201d: {m:.1f} against {o:.1f}, more than chance would explain." for g, m, o in gaps if m > o]
+        lows[q["text"]] = {g for g, m, o in gaps if m < o}
     visible = {r["group"]: r["people"] for r in hide_small({d: [1] * n for d, n in replied.items()})}
     head = "".join(f"<th>{e(q['text'])}</th>" for q in shared)
     body = ""
@@ -227,9 +239,53 @@ def department_table(shared, replied, heads):
             body += f"<tr><th scope=row>{e(d)}</th><td colspan={len(shared) + 1}>Hidden to protect a small group</td></tr>"
         else:
             count = f"{visible[d]} of {heads[d]}" if visible[d] <= heads.get(d, 0) else str(visible[d])
-            body += f"<tr><th scope=row>{e(d)}</th>" + "".join(f"<td>{cells[q['text']][d]['score']:.1f}</td>" for q in shared) + f"<td>{count}</td></tr>"
+            body += f"<tr><th scope=row>{e(d)}</th>" + "".join(f"<td{' class=lo' if d in lows[q['text']] else ''}>{cells[q['text']][d]['score']:.1f}{' low' if d in lows[q['text']] else ''}</td>" for q in shared) + f"<td>{count}</td></tr>"
     return (f"<div class=scroll><table><thead><tr><th>Department</th>{head}<th>Replied</th></tr></thead><tbody>{body}</tbody></table></div>",
-            " ".join(found) or "No department clearly differs from the rest. Small gaps here are likely to be chance.")
+            low_lines(shared, scored, shown, lows) + found or ["No department clearly differs from the rest. Small gaps here are likely to be chance."])
+
+
+def low_lines(shared, scored, shown, lows):
+    """Departments that score clearly lower than the rest of the company, then the lowest on each other question, marked as possible chance."""
+    clear, maybe = {}, []
+    for q in shared:
+        groups, gap = scored[q["text"]], {}
+        for d in shown:
+            if rest := [s for other, v in groups.items() if other != d for s in v]:
+                gap[d] = (sum(groups[d]) / len(groups[d]), sum(rest) / len(rest))
+        words = lambda d, q=q, gap=gap: f"\u201c{q['text']}\u201d ({gap[d][0]:.1f} against {gap[d][1]:.1f})"       # noqa: E731
+        for d in sorted(lows[q["text"]]):
+            clear.setdefault(d, []).append(words(d))
+        lowest = min(gap, key=lambda d: gap[d][0], default=None)
+        if not lows[q["text"]] and len(gap) > 1 and f"{gap[lowest][0]:.1f}" < f"{gap[lowest][1]:.1f}":
+            maybe.append(f"{lowest} on {words(lowest)}")
+    lines = [f"{d} scores clearly lower than the rest of the company on {', '.join(w)}." for d, w in sorted(clear.items(), key=lambda x: -len(x[1]))]
+    return lines + ([f"Lowest{' on the other questions' if clear else ''}, but the gap could be chance: {'; '.join(maybe)}."] if maybe else [])
+
+
+def from_one_department(data, themes):
+    """{theme title: a line} for themes that come only or mostly from one department.
+
+    Needs data["comment_departments"], {comment id: department}. No numbers are given, because the
+    total is on the page and subtracting would show what the others wrote. A department is named only
+    if at least MIN of its comments clearly support the theme and at least 10 of its people replied.
+    It is not named if nearly everyone there said it, because then the line would tell you what each person thinks.
+    """
+    from math import comb
+    where, replied, lines = data.get("comment_departments") or {}, data["replied"], {}
+    known = [d for d in replied if d not in (OTHER, SKIP) and replied[d] >= 10]
+    bar = 0.05 / max(len(known) * len(themes), 1)
+    for t in themes:
+        sure, every = t["comment_ids"], [*t["comment_ids"], *t.get("unsure_ids", [])]
+        for d in known:
+            n = sum(where.get(i) == d for i in sure)
+            only = all(where.get(i) == d for i in every)
+            # With two departments, "mostly" would point at the other one.
+            if n < MIN or n > 0.8 * replied[d] or not (only or (len(replied) > 2 and n >= 0.6 * len(every))):
+                continue
+            share = replied[d] / sum(replied.values())               # expected if every department were equally likely to raise it
+            luck = sum(comb(len(sure), k) * share ** k * (1 - share) ** (len(sure) - k) for k in range(n, len(sure) + 1))
+            lines[t["title"]] = (f"Only from {d}." if only else f"Mostly from {d}.") + ("" if luck < bar else " That could be chance.")
+    return lines
 
 
 def lowest_first(questions):
@@ -237,9 +293,10 @@ def lowest_first(questions):
     return sorted(questions, key=lambda q: (len(q["scores"]) < MIN, sum(s > 3 for _, s in q["scores"]) / max(len(q["scores"]), 1)))
 
 
-def department_gaps(data, choices):
-    """One line saying which departments clearly differ, if any."""
-    return department_table([q for q in data["questions"] if q["for"] == "everyone"], data["replied"], choices)[1]
+def department_gaps(data, roster):
+    """Lines saying which departments score low, and whether that could be chance."""
+    lines = department_table([q for q in data["questions"] if q["for"] == "everyone"], data["replied"], roster["choices"])[1]
+    return [line.replace(OTHER, together(roster)) for line in lines] + small_lines(roster)
 
 
 def shared_note(theme, themes):
@@ -256,9 +313,10 @@ def results_page(roster, data, draft, label="", approved=False):
     themes = sorted(draft["themes"], key=lambda t: -len(t["comment_ids"]))
     unsure = {t["title"]: len(t.get("unsure_ids", [])) for t in themes}
     top = max((len(t["comment_ids"]) + unsure[t["title"]] for t in themes), default=1)
+    one = from_one_department(data, themes)
     bars = "".join(f"<li><p class=t><b>{e(t['title'])}</b><b>{len(t['comment_ids'])}{f" to {len(t['comment_ids']) + unsure[t['title']]}" if unsure[t['title']] else ''}</b></p>"
                    f"<div class=c><i style='width:{100 * len(t['comment_ids']) / top:.1f}%'></i><i class=m style='width:{100 * unsure[t['title']] / top:.1f}%'></i></div>"
-                   f"<p>{e(t['summary'])} Counted: {e(t['counts_if'])}{e(shared_note(t, themes))}</p></li>" for t in themes) or f"<li><p>{e(unread or f'No theme was raised by {MIN} or more people.')}</p></li>"
+                   f"{f"<p class=o>{e(one[t['title']])}</p>" if t["title"] in one else ""}<p>{e(t['summary'])} Counted: {e(t['counts_if'])}{e(shared_note(t, themes))}</p></li>" for t in themes) or f"<li><p>{e(unread or f'No theme was raised by {MIN} or more people.')}</p></li>"
     if (loose := len(draft.get("not_in_a_theme", []))) and not unread:
         bars += f"<li><p>{loose} comment{'s' if loose > 1 else ''} didn't fit any theme.</p></li>"
     shared = lowest_first([q for q in data["questions"] if q["for"] == "everyone"])
@@ -267,7 +325,11 @@ def results_page(roster, data, draft, label="", approved=False):
     table_html, gaps = department_table(shared, data["replied"], roster["choices"])
     aside = data["aside"]["urgent"] + data["aside"]["hold"]
     merged = roster.get("merged", [])
-    about = f"{OTHER} combines {' and '.join([', '.join(merged[:-1]), merged[-1]] if len(merged) > 1 else merged)}, so no small department stands out." if merged else ""
+    label_other = together(roster)
+    table_html = table_html.replace(f"<th scope=row>{OTHER}</th>", f"<th scope=row>{e(label_other)}</th>").replace(
+        "</tbody>", "".join(f"<tr><th scope=row>{e(d)}</th><td colspan={len(shared) + 1}>Fewer than {SAFE_SIZE} people, so not shown on its own</td></tr>" for d in roster.get("small", [])) + "</tbody>")
+    gaps = [line.replace(OTHER, label_other) for line in gaps] + small_lines(roster)
+    about = f"{' and '.join([', '.join(merged[:-1]), merged[-1]] if len(merged) > 1 else merged)} are combined, so nobody can work out a small department's score by subtracting." if merged else ""
     figures = [(f"{total / roster['people']:.0%}", f"replied, {total:,} of {roster['people']:,} people"), (str(len(comments)), "comments not sorted" if unread else "comments read")]
     lead = lowest_first(data["questions"])[0]
     if len(lead["scores"]) >= MIN:
@@ -276,7 +338,7 @@ def results_page(roster, data, draft, label="", approved=False):
     page = (Path(__file__).parent / "results.html").read_text("utf-8")
     for key, value in {"HEADLINE": e(draft["headline"]), "LABEL": f"<p class=l>{e(label)}</p>" if label else "", "QUESTIONS": question_rows, "OPEN": e(data["open_question"] or ""), "THEMES": bars,
                        "TABLE": table_html, "FIGURES": "".join(f"<div><b>{v}</b><span>{e(l)}</span></div>" for v, l in figures),
-                       "GAP": e(gaps), "ABOUT": e(about) if shared else "",
+                       "GAP": "".join(f"<p>{e(line)}</p>" for line in gaps), "ABOUT": e(about) if shared else "",
                        "STATE": "" if approved else "<p class=d>Draft. HR has not approved this yet.</p>",
                        "NEXT": f"<section class=n><div><h2>A change to consider</h2><p>{e(draft['next_step'])}</p><p>Suggested by AI, for HR to decide. To see if it helped, ask the same question again later.</p></div></section>" if draft.get("next_step") else "",
                        "NOTE": (f"{1 - total / roster['people']:.0%} of people didn't reply, and they may feel differently. " if total < roster["people"] else "")

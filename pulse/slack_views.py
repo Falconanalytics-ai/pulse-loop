@@ -4,7 +4,7 @@ import hashlib
 import json
 
 from pulse import SETTINGS
-from pulse.plugin import BANK, MIN, lowest_first, questions_for, sections
+from pulse.plugin import BANK, MIN, from_one_department, lowest_first, questions_for, sections
 
 SCALE = ["1  Strongly disagree", "2  Disagree", "3  Neither", "4  Agree", "5  Strongly agree"]
 MESSAGE = "HR would like your view on a few questions. It takes about a minute."
@@ -148,8 +148,8 @@ def approval_card(plan, choices, warnings, ai, practice=False):
 
 def promise(ai="claude"):
     """ai: claude, keywords, or None when nothing sorts the comments."""
-    return (f"Confidential, not anonymous. The bot knows whether you replied, so it can remind you once. Your scores are saved with your department, not your name. "
-            f"Your comment is saved without either. HR sees results for {MIN} or more people, not your answers."
+    return (f"Confidential, not anonymous. Until the survey closes, the bot knows whether you replied, so it can remind you once. Your scores and your comment are saved with your department, not your name, and not with each other. "
+            f"HR sees results for {MIN} or more people, and which topics come mostly from one department. HR doesn't see your answers or your comment."
             + {"claude": " An AI tool, Claude, groups comments into themes after the names on our employee list are removed.",
                "keywords": " This practice run groups comments by keyword, without AI."}.get(ai, ""))
 
@@ -213,7 +213,8 @@ def score_line(q):
     return f"{q['text']} {sum(s > 3 for s in scores) / n:.0%} agree, {sum(s < 3 for s in scores) / n:.0%} disagree, {n} answers.{who}"
 
 
-def results_card(data, people, draft, gaps="", practice=False):
+def results_card(data, people, draft, gaps=(), practice=False):
+    one = from_one_department(data, draft["themes"])
     total = sum(data["replied"].values())
     first, *rest = lowest_first(data["questions"])
     blocks = [section("Draft results. Only you can see them."
@@ -224,12 +225,12 @@ def results_card(data, people, draft, gaps="", practice=False):
         rest = [first] + rest
     if rest:
         blocks.append(section("Other questions, lowest first\n" * (len(first["scores"]) >= MIN) + "\n".join("• " + score_line(q) for q in rest)))
-    blocks.append(section(f"Departments\n{gaps}")) if gaps else None
+    blocks.append(section("Departments\n" + "\n".join(f"• {g}" for g in gaps))) if gaps else None
     blocks.append(section(f"{total} of {people} people replied ({total / people:.0%})."))
     if draft["themes"]:
         more = len(draft["themes"]) - TOP
         blocks.append(section("What the comments say\n" + "\n".join(
-            f"• {t['title']}: {len(t['comment_ids'])}" + (f" to {len(t['comment_ids']) + len(t['unsure_ids'])}" if t["unsure_ids"] else "") + " comments"
+            f"• {t['title']}: {len(t['comment_ids'])}" + (f" to {len(t['comment_ids']) + len(t['unsure_ids'])}" if t["unsure_ids"] else "") + " comments" + (f". {one[t['title']]}" if t["title"] in one else "")
             for t in sorted(draft["themes"], key=lambda t: -len(t["comment_ids"]))[:TOP]) + (f"\nand {more} more in the file" if more > 0 else "")))
     elif draft.get("unread"):
         blocks.append(section(draft["unread"]))

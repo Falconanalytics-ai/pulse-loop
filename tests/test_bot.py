@@ -200,7 +200,7 @@ def test_what_is_stored(world):
     progress = b"".join(f.read_bytes() for f in world.path.glob("slack-progress*"))
     assert b"I feel proud" in progress and b"purple" not in progress                      # LangGraph keeps every step, so no comments there
     db = bot.store.db
-    assert {len(r) for r in db.execute("SELECT * FROM comment")} == {3} and db.execute("SELECT COUNT(*) FROM score").fetchone() == (12,)
+    assert {len(r) for r in db.execute("SELECT * FROM comment")} == {4} and db.execute("SELECT COUNT(*) FROM score").fetchone() == (12,)
     kept = " ".join(str(r) for t in ("score", "comment", "tally") for r in db.execute(f"SELECT * FROM {t}"))
     assert "Zedana" not in kept and not re.search(r"\bp\d\b|\bU\d\b", kept)
 
@@ -310,7 +310,7 @@ def test_practice_comments_fit_the_questions(world, monkeypatch):
     slack = world.slack
     bot, app = world.boot(practice=True, who=practice_people("HR"))
     for n, (name, themes) in enumerate(PRACTICE.items()):
-        monkeypatch.setattr("pulse.bot.time.strftime", lambda f, n=n: f"survey{n}")
+        monkeypatch.setattr("pulse.bot.time.strftime", lambda *a, n=n: f"survey{n}")
         c = [x["name"] for x in BANK["categories"]].index(name)
         choose(app, slack, {f"c{c}": [0, 1]})
         card = json.dumps(slack.posted[-1].blocks)
@@ -320,7 +320,7 @@ def test_practice_comments_fit_the_questions(world, monkeypatch):
         draft, data, _ = bot.results()
         assert {t["title"] for t in draft["themes"]} == {t["title"] for t in themes} and data["aside"] == {"urgent": 1, "hold": 2}
         card = json.dumps(slack.posted[-1].blocks)
-        assert "Lowest score" in card and "Departments" in card and "not by AI" in card and "redo" not in slack.card()
+        assert "Lowest score" in card and "Customer Support scores clearly lower" in card and "from Customer Support." in card and "not by AI" in card and "redo" not in slack.card()
         app.press("HR", "approve_results", slack.card()["approve_results"])
 
 
@@ -335,6 +335,102 @@ def test_lowest_score_comes_first():
 def test_themes_that_share_comments_say_so():
     themes = [{"title": "Too many meetings", "comment_ids": ["c1", "c2"]}, {"title": "Meetings run long", "comment_ids": ["c3"], "unsure_ids": ["c2"]}, {"title": "Chat", "comment_ids": ["c4"]}]
     assert "Meetings run long" in replies.shared_note(themes[0], themes) and "Too many meetings" in replies.shared_note(themes[1], themes) and not replies.shared_note(themes[2], themes)
+
+
+def test_themes_from_one_department():
+    """Named only when enough of its people said it, and never when that would point at someone."""
+    def line(theme, total, replied, unsure=()):
+        where = {f"c{i}": d for i, d in enumerate(theme + list(unsure) + total)}
+        ids = list(where)
+        return replies.from_one_department({"replied": replied, "comment_departments": where},
+                                           [{"title": "T", "comment_ids": ids[:len(theme)], "unsure_ids": ids[len(theme):len(theme) + len(unsure)]}]).get("T")
+    crowd, three = ["Lab"] * 20 + ["Ops"] * 20, {"Care": 20, "Lab": 40, "Ops": 40}
+    assert line(["Care"] * 6, crowd, three) == "Only from Care."
+    assert line(["Care"] * 6, crowd, three, ["Lab"]) == "Mostly from Care."
+    assert line(["Care"] * 6 + ["Lab"] * 2, crowd, three) == "Mostly from Care."
+    assert "chance" in line(["Lab"] * 5, crowd, {**three, "Lab": 90})
+    assert line(["Care"] * 4, crowd, three) is None                                       # too few
+    assert line(["Care"] * 6 + ["Lab"], crowd, {"Care": 20, "Lab": 40}) is None           # would show what the only other department said
+    assert line(["Care"] * 6, crowd, {**three, "Care": 9}) is None                        # small department
+    assert line(["Care"] * 9, crowd, {**three, "Care": 10}) is None                       # nearly everyone there
+    assert line(["", "", "", "", "", ""], crowd, three) is None
+
+
+def test_low_departments_are_named():
+    q = lambda text, **by: {"text": text, "for": "everyone", "scores": [[d, s] for d, scores in by.items() for s in scores]}       # noqa: E731
+    mixed = [3, 4, 5] * 10
+    data = {"questions": [q("Clear", Care=[1, 2, 3] * 10, Lab=mixed, Ops=mixed), q("Close", Care=mixed, Lab=mixed, Ops=mixed[:-1] + [3])], "replied": {"Care": 30, "Lab": 30, "Ops": 30}}
+    lines = replies.department_gaps(data, {"choices": {"Care": 40, "Lab": 40, "Ops": 40}})
+    assert lines[0].startswith("Care scores clearly lower") and "Clear" in lines[0] and "Close" not in lines[0]
+
+
+def test_comment_departments(world):
+    """Kept beside a comment only while it can be used, and never shown to the AI or saved by LangGraph."""
+    slack, seen = world.slack, []
+
+    class Watching(ScriptedAI):
+        def write_report(self, question, comments, problems):
+            seen.append(json.dumps([question, comments]))
+            return super().write_report(question, comments, problems)
+    bot, app = world.boot(Watching())
+    choose(app, slack, {"c0": [0]})
+    app.press("HR", "approve", slack.card()["approve"])
+    for i in [*range(12), 20, 21]:                                                        # 12 from Care, 2 from Lab
+        reply(app, slack, f"U{i}", bot, f"Too many meetings in week {i}")
+    assert "saved with your department" in json.dumps(slack.views)
+    app.press("HR", "close")
+    assert sorted(bot.store.comment_departments(bot.survey.id).values()) == ["", ""] + ["Care"] * 12
+    assert seen and "Care" not in "".join(seen)
+    assert b"meetings in week" not in b"".join(f.read_bytes() for f in world.path.glob("slack-progress*"))
+
+
+def test_random_codes(world, monkeypatch):
+    """The files hold codes, not names or Slack ids, and the link goes when the survey closes."""
+    slack = world.slack
+    bot, app = world.boot()
+    choose(app, slack, {"c0": [0]})
+    app.press("HR", "approve", slack.card()["approve"])
+    link = json.loads((world.path / "slack-people.json").read_text("utf-8"))
+    assert set(link) == {f"U{i}" for i in range(30)} and all(re.fullmatch(r"[0-9a-f]{16}", c) for c in link.values())
+    for i in range(8):
+        bot, app = world.boot()                                                           # the codes survive a restart
+        assert "saved without" in reply(app, slack, f"U{i}", bot, "Too many meetings")
+    assert "already answered" in reply(app, slack, "U0", bot)
+    stored = b"".join(f.read_bytes() for f in world.path.glob("slack-replies*"))
+    assert b"U12" not in stored and b"p12" not in stored
+    app.press("HR", "close")
+    bot, app = world.boot()
+    assert not set(link.values()) & set(json.loads((world.path / "slack-people.json").read_text("utf-8")).values())
+    app.press("HR", "approve_results", slack.card()["approve_results"])                   # turnout is still there after the restart
+    assert "8 of 18" in slack.files[-1]["content"] or "Hidden to protect" in slack.files[-1]["content"]
+    monkeypatch.setattr("pulse.bot.time.strftime", lambda *a: "99999999-000000")
+    choose(app, slack, {"c0": [0]})
+    before = len(slack.posted)
+    app.press("HR", "approve", slack.card()["approve"])
+    assert len({m.to for m in slack.posted[before:]}) == 31
+
+
+def test_a_survey_from_the_version_before_codes_still_works(world):
+    bot, app = world.boot()
+    choose(app, world.slack, {"c0": [0]})
+    bot.link.unlink()
+    bot.store.people = {p["id"]: p for p in bot.everyone}
+    app.press("HR", "approve", world.slack.card()["approve"])
+    bot, app = world.boot()
+    assert bot.by_slack["U3"] == "p3" and "saved without" in reply(app, world.slack, "U3", bot)
+
+
+def test_a_department_that_is_too_small(world):
+    slack = world.slack
+    people, about = practice_people("HR")
+    assert about["small"] == ["Legal"] and about["merged"] == ["Finance", "Legal"] and "Legal" not in about["choices"]
+    bot, app = world.boot(practice=True, who=(people, about))
+    choose(app, slack, {"c0": [0]})
+    app.press("HR", "approve", slack.card()["approve"])
+    app.press("HR", "close")
+    card, page = json.dumps(slack.posted[-1].blocks), slack.files[-1]["content"]
+    assert "Legal has fewer than 10 people" in card and "Fewer than 10 people, so not shown on its own" in page
+    assert "Finance and Legal, combined</th>" in page and "Another department" not in page and "Legal" not in {d for d, _ in bot.results()[1]["questions"][0]["scores"]}
 
 
 def test_finds_claude_code(tmp_path, monkeypatch):

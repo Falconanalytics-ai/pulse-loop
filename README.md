@@ -15,7 +15,7 @@ Everything here uses a made-up company. No real employer's data or code was used
 | **Who sets it up** | HR, by installing a plugin | IT or a technical colleague, once |
 | **HR's work for each survey** | Build a form from Claude's text, share the link, download the replies | Choose questions, approve, approve the results |
 | **How employees get it** | A link in any chat tool or email | A direct message from the bot, with an Answer button |
-| **Does it know who replied?** | No | Yes, so it can remind people. Names aren't saved with answers |
+| **Does it know who replied?** | No | Yes, until the survey closes, so it can remind people. Names aren't saved with answers |
 | **Can HR read raw comments?** | Yes, in the form | No, unless someone opens the bot's file |
 | **Best for** | Trying it, or companies without Slack | Regular surveys |
 
@@ -39,6 +39,10 @@ A practice run sends the survey only to you, then adds made-up replies, with com
 - The computer has to stay on while the survey is open, so a company would run it on a small server. If it stops, start it again and it carries on without messaging anyone twice.
 - For the comments, a company should use its own Claude API key (choice 3 at setup). Choice 2 uses Claude Code with your own plan, and is for testing. Without AI, everything works except the themes.
 - For choice 2, install [Claude Code](https://code.claude.com/docs/en/setup), type `claude` in a new window and sign in. To change your choice later, start with `--comments`, as in `start.bat --comments`.
+- HR sees which departments score low, with a note when the gap could be chance, and which themes come only or mostly from one department. HR never sees the comments. A department is named beside a theme only if at least 5 of its comments clearly support it, at least 10 of its people replied, and it isn't nearly everyone there. No count is shown for it, so nobody can subtract.
+- To do that, the bot saves each comment with its department, and tells employees so. That makes it easier for someone with access to the bot's file to guess who wrote what, so limit who can open it. When the survey closes, the department is erased wherever it has fewer than 5 comments. Claude isn't told any comment's department.
+- A department with fewer than 10 people gets no results of its own. Its scores count in the company total. If it's the only small one, it is combined with the next smallest, so its score can't be worked out by subtracting. The practice company has a Legal team of 5 to show this.
+- The bot's files don't hold names. Each person is a random code, not a hash, because anyone with the employee list could work out the same hash. One file links codes to Slack accounts so the bot can send messages and reminders. It is deleted when the survey closes. Answers and comments carry no code. The bot still has to read your employee list each time it starts, and Claude never sees it.
 - The reminder goes out at 10:00 and the survey closes at 17:00, Monday to Friday, by the clock of the computer the bot runs on. It doesn't know about public holidays or other time zones.
 - `reset` in place of the file name deletes every survey and reply.
 - Before a real survey, agree the wording in `config/settings.yaml` and what happens to serious comments with your legal and employee relations teams. The bot doesn't save those comments or tell anyone. It shows the person who to contact. In some places, a company that receives a report has to act on it.
@@ -205,7 +209,7 @@ Read the code in this order. Each file starts with what it does and why.
 It is stricter than the form, because no person sees a raw comment.
 
 - **Confidential, not anonymous.** The bot knows who replied, so nobody is asked twice. The name is not saved with the answer.
-- Scores are saved with a department. Comments are saved separately, with no department, score or time.
+- Scores are saved with a department. Comments are saved separately, with a department but no score, code or time. When the survey closes, the department is erased wherever it has fewer than 5 comments.
 - Names, emails, phone numbers and employee IDs are replaced before a comment is saved or sent to the AI.
 - If someone gives themselves away ("I'm the only payroll analyst"), only the score is kept.
 - If a comment sounds serious, it is not saved, and the person is told so and shown who to contact.

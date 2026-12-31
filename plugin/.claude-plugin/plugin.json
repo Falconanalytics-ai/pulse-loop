@@ -1,6 +1,6 @@
 {
   "name": "pulse-survey",
-  "version": "0.5.2",
+  "version": "0.6.0",
   "description": "Run an employee pulse survey from an HR export: fair questions, a confidential form, a message for Slack or Teams, and themes with small groups hidden.",
   "author": { "name": "Praneesh Jayaraj" },
   "license": "MIT"

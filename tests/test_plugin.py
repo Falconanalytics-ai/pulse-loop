@@ -105,7 +105,7 @@ def test_report(staff):
     page = (folder / "pulse-results.html").read_text("utf-8")
     assert "&lt;want&gt;" in page and "{{" not in page and "75%" in page
     assert "Draft. HR has not approved" in page and "approved by HR" not in page
-    assert "Another department combines Lab and Legal" in page and "Publish the rota" in page
+    assert "Lab and Legal are combined" in page and "Publish the rota" in page
     assert "no counts_if" in report(counts_if="").stderr
     assert "already counted: c5, c99" in report(unsure_ids=["c5", "c99"]).stderr
     assert report(unsure_ids=["c6"], rest=("c7", "c8")).returncode == 0                      # one that could go either way
