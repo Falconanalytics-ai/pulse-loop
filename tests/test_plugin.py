@@ -50,8 +50,8 @@ def test_files_claude_needs():
     assert name == SKILL.name and len(description) <= 1024
     for path in re.findall(r"(?:scripts|sample|references)/[\w-]+\.\w+", skill):
         assert (SKILL / path).exists(), path
-    market = json.loads((ROOT / ".claude-plugin" / "marketplace.json").read_text())
-    plugin = json.loads((ROOT / market["plugins"][0]["source"] / ".claude-plugin" / "plugin.json").read_text())
+    market = json.loads((ROOT / ".claude-plugin" / "marketplace.json").read_text("utf-8"))
+    plugin = json.loads((ROOT / market["plugins"][0]["source"] / ".claude-plugin" / "plugin.json").read_text("utf-8"))
     assert plugin["name"] == market["plugins"][0]["name"]
 
 
@@ -81,7 +81,7 @@ def test_output_never_shows_a_name(staff):
     result = json.loads(shown.stdout)
     assert list(result["comments"].values()) == ["[name] [name] never replies"]
     assert result["serious_comments_for_HR_to_read_in_the_form"]["reply_numbers"] == [2]
-    assert "harassed" not in shown.stdout + (folder / "work" / "replies.json").read_text()
+    assert "harassed" not in shown.stdout + (folder / "work" / "replies.json").read_text("utf-8")
 
 
 def test_stops_if_the_form_recorded_names(staff):
@@ -102,18 +102,18 @@ def test_report(staff):
     assert "names a person" in report(summary="Zeda sends the rota late.").stderr
     assert not (folder / "pulse-results.html").exists()
     assert report().returncode == 0
-    page = (folder / "pulse-results.html").read_text()
+    page = (folder / "pulse-results.html").read_text("utf-8")
     assert "&lt;want&gt;" in page and "{{" not in page and "75%" in page
     assert "Draft. HR has not approved" in page and "approved by HR" not in page
     assert "Another department combines Lab and Legal" in page and "Publish the rota" in page
     assert "no counts_if" in report(counts_if="").stderr
     assert "already counted: c5, c99" in report(unsure_ids=["c5", "c99"]).stderr
     assert report(unsure_ids=["c6"], rest=("c7", "c8")).returncode == 0                      # one that could go either way
-    page = (folder / "pulse-results.html").read_text()
+    page = (folder / "pulse-results.html").read_text("utf-8")
     assert "<b>5 to 6</b>" in page and "2 comments didn't fit" in page
     assert "c8" in report(rest=("c6", "c7")).stderr                 # a comment nobody accounted for
     assert report("--approved").returncode == 0
-    page = (folder / "pulse-results.html").read_text()
+    page = (folder / "pulse-results.html").read_text("utf-8")
     assert "Draft." not in page and "approved by HR" in page
 
 
@@ -158,7 +158,7 @@ def test_nothing_is_made_before_approval(staff):
     assert re.search("Care +-> go to section 2", form) and re.search("Prefer not to say +-> go to section 3", form)
     for change in ((SHARED, CARE), ('["Care"]', '["Another department"]'), (OPEN, "What gets in your way?")):
         file = folder / "work" / "plan.json"
-        before = file.read_text()
+        before = file.read_text("utf-8")
         after = json.dumps(json.loads(before)).replace(*change)
         assert after != json.dumps(json.loads(before))
         file.write_text(after)
@@ -187,7 +187,7 @@ def test_departments_with_different_questions(staff):
     assert json.loads(out.stdout)["answers_per_question"] == {SHARED: 24, CARE: 24, LAB: 4}
     (folder / "themes.json").write_text(json.dumps({"headline": "Workload is fine", "themes": []}))
     assert run("replies", "report", "themes.json", cwd=folder).returncode == 0
-    page = (folder / "pulse-results.html").read_text()
+    page = (folder / "pulse-results.html").read_text("utf-8")
     assert "Asked in Another department. Hidden" in page and page.count("Hidden to protect a small group") == 2
     rows[0][4] = "Something else"
     rows[0][5] = "Something new"

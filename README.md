@@ -27,19 +27,19 @@ HR opens the app in Slack and presses **Start a survey**. They tick questions, c
 
 A practice run sends the survey only to you, then adds replies from a made-up company. You need Python 3.12 or newer and a Slack workspace where you can install apps.
 
-1. In a terminal, go to this folder and run `bash start.sh practice`.
-2. It prints a link that creates the Slack app with the right permissions. Open it, choose your workspace, then **Create** and **Install**.
-3. Paste the two tokens it asks for. They are saved in a file called `.env` on your computer, and nowhere else.
+1. **Windows:** double-click `start.bat` in this folder. **Mac or Linux:** open a terminal in this folder and run `bash start.sh practice`.
+2. It opens a Slack page that creates the app with the right permissions. Choose your workspace, then **Create** and **Install**.
+3. Paste the two tokens it asks for. Nothing shows as you paste. On Windows, paste with a right-click. They are saved in a file called `.env` on your computer, and nowhere else.
 4. In Slack, open **Pulse Survey** under Apps and press **Start a survey**.
 
 ### Run a real one
 
-`bash start.sh people.xlsx`, with an employee export that has work email, department and, ideally, name and status columns. The bot matches people to Slack by email and leaves out leavers, people on leave and contractors. You need at least 5 replies to see anything.
+`bash start.sh people.xlsx`, or `start.bat people.xlsx` on Windows, with an employee export that has work email, department and, ideally, name and status columns. The bot matches people to Slack by email and leaves out leavers, people on leave and contractors. You need at least 5 replies to see anything.
 
 - The computer has to stay on while the survey is open, so a company would run it on a small server. If it stops, start it again and it carries on without messaging anyone twice.
 - For the comments, a company should use its own Claude API key (choice 3 at setup). Choice 2 uses Claude Code with your own plan, and is for testing. Without AI, everything works except the themes.
 - The reminder goes out at 10:00 and the survey closes at 17:00, Monday to Friday, by the clock of the computer the bot runs on. It doesn't know about public holidays or other time zones.
-- `bash start.sh reset` deletes every survey and reply.
+- `reset` in place of the file name deletes every survey and reply.
 - Before a real survey, agree the wording in `config/settings.yaml` and what happens to serious comments with your legal and employee relations teams. The bot doesn't save those comments or tell anyone. It shows the person who to contact. In some places, a company that receives a report has to act on it.
 
 ### What LangGraph does here

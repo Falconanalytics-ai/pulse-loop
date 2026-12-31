@@ -10,7 +10,7 @@ from slack_sdk.errors import SlackApiError
 
 from pulse import slack_views as see
 from pulse.ai import AIError, PlanAI, ScriptedAI
-from pulse.bot import Bot, people_from, practice_people, slack_users, wire
+from pulse.bot import Bot, people_from, practice_people, slack_users, token, wire
 from pulse.plugin import BANK
 
 SECRET = "The purple calendar never stops"
@@ -317,6 +317,7 @@ def test_people_file(tmp_path):
     assert "@" not in json.dumps(people) and "Ann" not in json.dumps(people)
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="the stand-in command is a Unix script")
 def test_plan_ai(tmp_path):
     def command(body):
         path = tmp_path / "claude"
@@ -349,6 +350,10 @@ def test_real_bolt_accepts_the_handlers(world):
         return bolt.dispatch(BoltRequest(body=body, mode="socket_mode"))
     assert "Choose between 1" in send([]).body
     assert "proud of the work" in send(["0"]).body and send(["0"]).status == 200
+
+
+def test_pasted_tokens():
+    assert token("\x16") == "" and token(" \x16xoxb-1-aB9\r\n") == "xoxb-1-aB9"
 
 
 def test_question_bank_fits_slack():

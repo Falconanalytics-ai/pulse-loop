@@ -1,7 +1,9 @@
 """The Slack bot. HR starts, approves and reads a survey without leaving Slack.
 
-    bash start.sh practice                  only you get the survey, and made-up replies are added
-    bash start.sh people.xlsx               the real thing, from an employee export with work emails
+    Mac or Linux: bash start.sh practice        Windows: start.bat practice, or double-click start.bat
+
+practice sends the survey only to you and adds made-up replies. For the real thing, give an employee
+export with work emails instead, such as people.xlsx.
 
 This file connects three parts: slack_views.py (what people see), graph.py (what happens next) and
 store.py (where answers are kept). It uses Socket Mode, so Slack never reaches into your network.
@@ -18,6 +20,7 @@ import sys
 import threading
 import time
 import traceback
+import webbrowser
 from collections import Counter
 from pathlib import Path
 from urllib.parse import quote
@@ -348,16 +351,25 @@ def manifest_link():
     return "https://api.slack.com/apps?new_app=1&manifest_json=" + quote((ROOT / "config" / "slack-app.json").read_text("utf-8"))
 
 
+def token(pasted):
+    """A Windows window can turn Ctrl+V into an invisible character, so keep only what a token can contain."""
+    return re.sub(r"[^\w.-]", "", pasted)
+
+
 def settings():
     """Read .env, and ask for anything missing. The tokens stay in that file on this computer."""
     saved = dict(line.split("=", 1) for line in ENV.read_text("utf-8").splitlines() if "=" in line) if ENV.exists() else {}
     if "SLACK_BOT_TOKEN" not in saved:
-        print(f"\nFirst, make the Slack app. Open this link, choose your workspace, then Create, then Install:\n\n{manifest_link()}\n")
-        print("Paste two tokens from the app's settings. Nothing appears as you paste. Don't share them with anyone.")
+        print(f"\nFirst, make the Slack app. Your browser should open a page. If it doesn't, open this link:\n\n{manifest_link()}\n")
+        webbrowser.open(manifest_link())
+        print("Choose your workspace, then Create, then Install.")
+        print("\nNow paste two tokens from the app's settings. Nothing appears as you paste. Don't share them with anyone.")
+        if sys.platform == "win32":
+            print("In this window, paste with a right-click. Ctrl+V may not work here.")
         for name, start, where in (("SLACK_BOT_TOKEN", "xoxb-", "OAuth & Permissions > Bot User OAuth Token"),
                                    ("SLACK_APP_TOKEN", "xapp-", "Basic Information > App-Level Tokens > Generate, with the scope connections:write")):
-            while not (value := getpass.getpass(f"\n{where}\n{start}... : ").strip()).startswith(start):
-                print(f"That should start with {start}")
+            while not (value := token(getpass.getpass(f"\n{where}\n{start}... : "))).startswith(start):
+                print("Nothing arrived. Copy the token again, then right-click to paste." if not value else f"That should start with {start}")
             saved[name] = value
         saved["PULSE_HR"] = input("\nThe email you use in Slack: ").strip().lower()
         print("\nWho should sort the comments into themes?\n  1  Nobody yet. A practice run uses a keyword stand-in, not AI\n  2  Claude Code on this computer, signed in with your own plan. For testing\n"
@@ -371,8 +383,9 @@ def settings():
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("people", help="practice, reset, or the path to an employee export")
+    p.add_argument("people", nargs="?", default="practice", help="practice, reset, or the path to an employee export")
     a = p.parse_args()
+    sys.stdout.reconfigure(errors="replace")                        # a Windows window can't show every character
     if a.people == "reset":
         for folder in ("practice", "live"):
             shutil.rmtree(OUT / folder, ignore_errors=True)

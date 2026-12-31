@@ -12,6 +12,7 @@ Never sent: who wrote what, their team, or their score.
 import json
 import os
 import re
+import shutil
 import subprocess
 import tempfile
 
@@ -156,14 +157,17 @@ class PlanAI(ClaudeAI):
         self.command = command
 
     def _ask(self, system, content, schema):
+        command = shutil.which(self.command)
+        if not command:
+            raise AIError("Claude Code is not installed on this computer.")
+        if command.lower().endswith((".cmd", ".bat")):              # Windows cuts long instructions short when they pass through these
+            raise AIError("This needs the Windows installer version of Claude Code, not the npm one. See https://code.claude.com/docs/en/setup")
         env = {k: v for k, v in os.environ.items() if k != "ANTHROPIC_API_KEY" and not k.startswith("SLACK_")}
         with tempfile.TemporaryDirectory() as empty:
             try:
-                run = subprocess.run([self.command, "-p", "--tools", "", "--strict-mcp-config", "--setting-sources", "", "--no-session-persistence",
+                run = subprocess.run([command, "-p", "--tools", "", "--strict-mcp-config", "--setting-sources", "", "--no-session-persistence",
                                       "--output-format", "json", "--json-schema", json.dumps(schema), "--system-prompt", system],
                                      input=content, capture_output=True, text=True, encoding="utf-8", timeout=600, cwd=empty, env=env)
-            except FileNotFoundError:
-                raise AIError("Claude Code is not installed on this computer.") from None
             except subprocess.TimeoutExpired:
                 raise AIError("Claude took too long. Try again.") from None
         try:
