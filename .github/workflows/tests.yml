@@ -7,7 +7,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -19,6 +19,9 @@ jobs:
         run: |
           npm install -g @anthropic-ai/claude-code
           python scripts/check_claude_code.py
+      - name: The Mac and Linux starter sets itself up
+        if: runner.os != 'Windows'
+        run: bash start.sh --help
       - name: The Windows starter sets itself up
         if: runner.os == 'Windows'
         shell: cmd

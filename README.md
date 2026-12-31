@@ -1,12 +1,12 @@
 # Pulse loop
 
-Run an employee pulse survey by chatting with Claude. Start from a Workday export, send it through whatever chat tool you use, and get back themes you can act on. No code, no server and no new survey product.
+Run an employee pulse survey from Slack, without building a form. HR picks the questions and approves them, a bot messages each person, and Claude groups the comments into themes for HR to check. There is also a version with nothing to install on a server: you chat with Claude, and it works with any chat tool.
 
-![Survey results for a made-up company](docs/results.png)
+![Results of a practice run, with made-up replies](docs/results.png)
 
-Everything here uses a made-up company. No real employer's data or code was used.
+*A practice run. The company and its replies are made up, and these comments were grouped by keyword, not by AI. No real employer's data or code was used.*
 
-> **Status.** The commands behind phase 1 are tested on a messy made-up export. Two sample runs have been completed in Claude, the second with the question library. The latest changes have not been run there yet. The Slack bot passes its tests against a stand-in for Slack, and has not yet run in a real workspace. It has not yet been run with a real form or a real Slack or Teams workspace. Try the sample first, then a small real group.
+> **What has been tested.** One person has tested this, and always with made-up replies. The Slack bot has run from start to finish in a real Slack workspace on Windows, including with Claude grouping the comments through Claude Code. The Claude Cowork version has completed runs on the sample company. **Not tested yet:** real employees answering, the bot with an employee export or an API key, or a real Microsoft or Google form. Automatic tests run on Windows, Mac and Linux, with a stand-in for Slack. Start with a practice run, then try a small group who know it's a test.
 
 ## Two ways to run it
 
@@ -25,12 +25,20 @@ HR opens the app in Slack and presses **Start a survey**. They tick questions, c
 
 ### Try it alone, in about 10 minutes
 
-A practice run sends the survey only to you, then adds made-up replies, with comments that fit the questions you picked. You need Python 3.12 or newer and a Slack workspace where you can install apps.
+A practice run sends the survey only to you, then adds made-up replies, with comments that fit the questions you picked. You need [Python 3.12 or newer](https://www.python.org/downloads/) and a Slack workspace where you can install apps. A new, free workspace works. You don't need an AI key.
 
-1. **Windows:** double-click `start.bat` in this folder. **Mac or Linux:** open a terminal in this folder and run `bash start.sh practice`.
-2. It opens a Slack page that creates the app with the right permissions. Choose your workspace, then **Create** and **Install**.
-3. Paste the two tokens it asks for. Nothing shows as you paste. On Windows, paste with a right-click. They are saved in a file called `.env` on your computer, and nowhere else.
-4. In Slack, open **Pulse Survey** under Apps and press **Start a survey**.
+1. On this page, choose **Code**, then **Download ZIP**. Unzip it. On Windows, right-click the file and choose **Extract All**, because it won't start from inside the zip.
+2. **Windows:** open the folder and double-click `start.bat`. If Windows shows a warning, choose **More info**, then **Run anyway**. **Mac or Linux:** open a terminal in the folder and run `bash start.sh practice`.
+3. Your browser opens a Slack page that creates the app with the right permissions. Choose your workspace, then **Create** and **Install**.
+4. Paste the two tokens it asks for, from the app's settings page. Nothing shows as you paste. On Windows, paste with a right-click. It checks each one with Slack, then saves it in a file called `.env` on your computer. Don't share them.
+   - The one starting `xoxb-` is under **OAuth & Permissions**.
+   - The one starting `xapp-` is under **Basic Information**, then **App-Level Tokens**. Generate one with the scope `connections:write`.
+5. Type the email you use in Slack. When it asks who should sort the comments, choose 1.
+6. Once it says **Ready**, open **Pulse Survey** under Apps in Slack and press **Start a survey**. Keep the window open.
+
+To remove everything, run it with `reset`, delete the folder, and delete the app at [api.slack.com/apps](https://api.slack.com/apps).
+
+![Results by department in a practice run](docs/departments.png)
 
 ### Run a real one
 
@@ -120,7 +128,7 @@ You need a paid Claude plan with Cowork, your company's approval to use employee
 
 | Phase | For | What it adds | Built with | State |
 |---|---|---|---|---|
-| **1. Ask and listen** | HR, no technical help | A survey run from a chat with Claude | Claude plugin, a form | Ready to try |
+| **1. Ask and listen** | HR, no technical help | A survey run from a chat with Claude | Claude plugin, a form | Ready to try on the sample |
 | **2. Run by itself** | A company that surveys regularly | A Slack bot: direct messages, answers inside Slack, no form, reminders | LangGraph, Slack, Claude | Ready to try in a test workspace |
 | **3. Did it work?** | Teams that act on the results | Tests whether a change helped, or everyone just had a better month | Causal inference | Works on made-up data |
 
@@ -138,7 +146,7 @@ Evals run through all three. They test the rules with mistakes made on purpose.
 
 ## What we learned building it
 
-These come from testing phases 2 and 3 on the made-up company. Run `python -m evals.run` to get these numbers yourself. It takes about 20 seconds and needs no key. We wrote both the rules and the examples, and made some examples hard on purpose, so treat the scores as a list of weak spots, not as accuracy in real use.
+These come from testing phases 2 and 3 on the made-up company. Run `python -m evals.run` to get these numbers yourself. It takes about 30 seconds and needs no key. We wrote both the rules and the examples, and made some examples hard on purpose, so treat the scores as a list of weak spots, not as accuracy in real use.
 
 **1. LangGraph saves everything, including what employees wrote.** It stores every step so it can resume. If comments pass through its state, they stay in that file too, even after you delete the replies. So comments never enter the state, and a test searches the saved file to prove it.
 
