@@ -60,6 +60,20 @@ def screen(comment, names):
     return "ok", text
 
 
+NOT_NAMES = set("i i'm i'd i'll i've slack teams microsoft google zoom outlook excel word workday sap jira ceo hr it ok q1 q2 q3 q4 "
+                "monday tuesday wednesday thursday friday saturday sunday mondays tuesdays wednesdays thursdays fridays "
+                "january february march april may june july august september october november december english".split())
+
+
+def mask_likely_names(comment, places=()):
+    """For when there is no list of names. Removes capitalised words, except known ones and the start of a sentence.
+
+    It removes some words that aren't names, and misses a name that starts a sentence or has no capital.
+    """
+    known = NOT_NAMES | {w.lower() for p in places for w in p.split()}
+    return re.sub(r"(?<=[\w,;:'\u2019)] )[A-Z][\w'\u2019-]*", lambda m: m[0] if re.sub(r"['\u2019]s$", "", m[0]).lower().replace("\u2019", "'") in known else "[name?]", comment)
+
+
 # --- What the AI wrote ------------------------------------------------------------------------
 
 NUMBERS = r"\d|%|\b(two|three|four|five|six|seven|eight|nine|ten|dozen|half|most|majority|everyone|nobody)\b"

@@ -18,7 +18,7 @@ You need a paid Claude plan with Cowork, your company's approval to use employee
 
 | Step | What Claude does | What you do |
 |---|---|---|
-| 1. Employee list | Finds the right columns, leaves out leavers, people on leave and repeats, merges small departments | Attach the export. Only names, department and status are needed |
+| 1. Employee list | Finds the right columns, leaves out leavers, people on leave and repeats, merges small departments | Attach the export. Only names, department and status are needed. Or type headcounts and share no employee list |
 | 2. Questions | Shows eight categories, such as Engagement and Collaboration, with three questions each. Checks the wording and the group sizes | Pick questions, change the wording, choose which departments get each one, and approve |
 | 3. Send | Writes the form text and the chat message. Posts it in Slack or Teams if you have connected them | Make the form, approve the message and where it goes |
 | 4. Replies | Removes names, sets serious comments aside for you, finds themes, hides small groups | Download the replies from the form and attach them |
@@ -40,6 +40,38 @@ You need a paid Claude plan with Cowork, your company's approval to use employee
 - Nothing is shown for fewer than 5 people. If a hidden group could be worked out from the total, the next smallest is hidden too.
 - **Whoever owns the form can still read comments as written, without names.** The form tells employees that.
 - Your files and the conversation are kept with your Claude account until you delete them. Anthropic's [Cowork page](https://support.claude.com/en/articles/13345190) and [audit page](https://support.claude.com/en/articles/13455879-claude-for-work-audit-logs-and-compliance-api) explain what an admin can see, so share them with your privacy team.
+
+## Questions your company will ask
+
+**Why not use our survey vendor?** If you have one that works, keep it. You get tested questions, benchmarks, trends and manager dashboards that this doesn't have. This is for teams without one, or for a quick question between big surveys.
+
+**Why not just a form, then?** For ten replies, a form is enough. This adds the parts people skip: checking the wording, hiding small groups, telling a real gap from chance, and reading every comment.
+
+**Do we have to upload an employee list?** No. You can type headcounts by department instead. The trade-off is that names in comments can't be looked up. The tool then removes words that look like names, and some will slip through.
+
+**What does Claude see?** Counts, your questions, and comments after the name step. The scripts read the employee list and the raw replies, and Claude is told not to open them. That is an instruction, not a lock. Any file you attach is still stored with your session.
+
+**Is our data used to train AI?** [Not by default on Team and Enterprise plans](https://privacy.claude.com/en/articles/7996868-is-my-data-used-for-model-training). Personal plans [have different terms](https://www.anthropic.com/news/updates-to-our-consumer-terms), so don't use one for employee data.
+
+**Is it anonymous?** No, it's confidential. The person running the form can read each comment next to its department and the time it came in. In a small team, they may guess who wrote it. The form text tells employees this, and that AI helps group comments.
+
+**Why a minimum of 5?** It's a common default for scores, including in [Viva Glint](https://learn.microsoft.com/en-us/viva/glint/setup/manage-confidentiality-thresholds). Glint's default for comments is 10. We never show comments, only themes backed by at least 5 of them.
+
+**Can someone reply twice?** Microsoft Forms can [limit people to one reply without recording names](https://techcommunity.microsoft.com/t5/Microsoft-Forms-Blog/Allow-authenticated-but-anonymous-responses-with-one-response/ba-p/200379). Google Forms can only do it by making people sign in. The tool warns you if a department has more replies than people, but it can't spot a few extra.
+
+**Are the questions validated?** No. We wrote them in plain words and checked them for common faults. Use your own tested questions if you have them, and don't compare these scores with outside benchmarks.
+
+**Can we trust the themes?** Check them. Across three runs on the same sample, one theme was counted as 5, 7 and 9 comments. The tool now shows a range and lists the unclear comments for you to settle. We haven't measured whether that makes runs agree more.
+
+**What if few people reply?** The results page says how many didn't, and that they may feel differently. It can't correct for that.
+
+**What about serious comments?** They're set aside by reply number for HR to read. The word list is simple and misses some, so someone must read the raw comments, and your legal and employee relations teams should agree what happens next.
+
+**Can we compare with last time?** Not yet. Each survey stands alone.
+
+**Does it work in other languages?** Not safely. The checks for names, serious comments and wording are in English.
+
+**Do we need legal advice?** Ask before you use it, above all where you have a works council or staff in several countries. It reports on groups and doesn't score individuals, but that doesn't settle the question.
 
 ## The three phases
 
@@ -156,7 +188,7 @@ It is stricter than the form, because no person sees a raw comment.
 
 - The word lists are English only and easy to fool. Nicknames and people outside the company are not recognised.
 - Someone may still recognise a colleague's writing style, which is why themes are never quotes.
-- In phase 1, a form without names can't stop someone answering twice. The tool warns you when a department has more replies than people.
+- In phase 1, a Google form without sign-in can't stop someone answering twice. The tool warns you when a department has more replies than people.
 - Whoever can watch the database while replies arrive could work out who wrote what. Limit who has access.
 - If sending stops in the instant between Slack accepting a message and us recording it, that one person gets it again.
 - The check assumes waiting teams are unaffected. Meeting-free mornings may also free up people they work with, which would make the change look smaller than it is.

@@ -229,3 +229,19 @@ def test_each_department_is_shown_when_big_enough():
     small = block(Care=[2, 3, 4] * 10, Lab=[5] * 4)                                          # showing Care would give Lab away
     assert "answers" not in small and "hidden" in small
     assert block(Care=[2, 3, 4] * 10) == ""                                                  # already shown as the total
+
+
+def test_headcounts_instead_of_a_list(tmp_path):
+    out = json.loads(run("roster", "--counts", "Care=20; Lab=14; Legal=6", cwd=tmp_path).stdout)
+    assert out["people_per_choice"] == {"Care": 20, "Another department": 20} and "slip through" in out["tell_HR"]
+    result = json.loads(replies(tmp_path, ["The rota from Zeda Quill is late on Fridays", "My lead in Care sent Slack messages. I'm tired"], n=45).stdout)
+    assert sorted(result["comments"].values()) == ["My lead in Care sent Slack messages. I'm tired", "The rota from [name?] [name?] is late on Fridays"]
+    assert any("more replies than people invited" in w for w in result["warning"]) and any("slipped" in w for w in result["warning"])
+    assert "Can't read" in run("roster", "--counts", "Care 20", cwd=tmp_path).stderr
+
+
+def test_export_without_names(tmp_path):
+    write(tmp_path / "x.csv", [["Department", "Employment Status"], *[["Care", "Active"]] * 12, ["Care", "Terminated"]])
+    assert "--no-names" in run("roster", "x.csv", cwd=tmp_path).stderr
+    out = json.loads(run("roster", "x.csv", "--no-names", cwd=tmp_path).stdout)
+    assert out["people_to_survey"] == 12 and out["left_out"] == {"no longer employed": 1}

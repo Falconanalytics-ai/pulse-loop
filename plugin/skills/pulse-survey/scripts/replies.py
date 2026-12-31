@@ -20,7 +20,7 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-from checks import MIN, hide_small, screen, theme_problems
+from checks import MIN, hide_small, mask_likely_names, screen, theme_problems
 from roster import OTHER, SKIP
 from table import plain, table
 
@@ -94,6 +94,8 @@ def clean(a):
                 q["scores"].append([where, score])
         if comment and r[comment]:
             kind, text = screen(r[comment], roster["names"])
+            if text and not roster["names"]:
+                text = mask_likely_names(text, roster["departments"])
             comments.append(text) if kind == "ok" else aside[kind].append(n)
     random.shuffle(comments)                                        # so an id says nothing about when it came in
     ids = {f"c{i}": t for i, t in enumerate(comments, 1)}
@@ -104,11 +106,16 @@ def clean(a):
                                        "open_question": comment, "replied": Counter(replied), "comments": ids,
                                        "aside": {k: len(v) for k, v in aside.items()}}, ensure_ascii=False), "utf-8")
     heads, got = roster["choices"], Counter(replied)
+    warnings = [f"{d} has more replies than people, so some may have answered twice or the link was passed on" for d in got if d in heads and got[d] > heads[d]]
+    if len(replied) > roster["people"]:
+        warnings.append("There are more replies than people invited. Don't share results until HR knows why.")
+    if not roster["names"]:
+        warnings.append("No list of names was used, so a name may have slipped through in a comment. Never repeat one.")
     print(json.dumps({
         "replies": len(replied), "people_invited": roster["people"],
         "enough_to_report": len(replied) >= MIN,
         "answers_per_question": {q["text"]: len(q["scores"]) for q in questions},
-        "warning": [f"{d} has more replies than people, so some may have answered twice" for d in got if d in heads and got[d] > heads[d]],
+        "warning": warnings,
         "serious_comments_for_HR_to_read_in_the_form": {"reply_numbers": aside["urgent"], "note": "Reply 1 is the first row under the headings."},
         "set_aside_because_they_identify_someone": len(aside["hold"]), "comments": ids}, indent=2, ensure_ascii=False))
 
@@ -261,7 +268,8 @@ def report(a):
                        "GAP": e(gaps), "ABOUT": e(about) if shared else "",
                        "STATE": "" if a.approved else "<p class=d>Draft. HR has not approved this yet.</p>",
                        "NEXT": f"<section class=n><div><h2>A change to consider</h2><p>{e(draft['next_step'])}</p><p>Suggested by AI, for HR to decide. To see if it helped, ask the same question again later.</p></div></section>" if draft.get("next_step") else "",
-                       "NOTE": (f"Only {len(comments)} of {total} replies had a comment we could use, so themes show what came up, not how common it is. " if len(comments) < total / 2 else "")
+                       "NOTE": (f"{1 - total / roster['people']:.0%} of people didn't reply, and they may feel differently. " if total < roster["people"] else "")
+                               + (f"Only {len(comments)} of {total} replies had a comment we could use, so themes show what came up, not how common it is. " if len(comments) < total / 2 else "")
                                + "Themes count comments, and one comment can support more than one theme. "
                                + ("A range such as 5 to 9 means some comments could be read either way. " if any(unsure.values()) else "") + f"Nothing is shown for fewer than {MIN} people. "
                                + (f"{aside} comment{'s were' if aside > 1 else ' was'} left out because of what {'they' if aside > 1 else 'it'} contained. " if aside else "")

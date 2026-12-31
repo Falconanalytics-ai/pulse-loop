@@ -24,8 +24,16 @@ If they only want to look around, use the made-up files in `sample/` and say cle
 
 ## 1. Read the employee list
 
-Ask for an export from their HR system, as Excel or CSV. It needs only names, department and employment status. Suggest leaving out pay, birth dates and anything else sensitive. Also ask whether their company allows employee data in Claude, if they haven't said.
+First ask whether their company allows employee data and survey comments in Claude, if they haven't said. If the answer is no, stop here, because the comments are employee data too. If they don't know, use the sample until they have asked.
 
+Then let them choose how to start, and explain the trade-off in one or two sentences:
+
+- **Headcounts only.** They type how many people are in each department. No employee list is shared. If a comment names someone, only words that look like names are removed, so some will slip through.
+- **An export** from their HR system, as Excel or CSV. It needs only names, department and employment status. The names are used for one thing, removing them from comments. Suggest leaving out pay, birth dates and anything else sensitive. If the export has no names, or they'd rather not use them, add `--no-names`.
+
+Use one of these:
+
+    python scripts/roster.py --counts "Sales=40; Engineering=100" --out work/roster.json
     python scripts/roster.py <file> --out work/roster.json
 
 Tell them in two or three sentences: how many people will be surveyed, who was left out and why, and which column you took as the department. If it ignored sensitive columns, say so. If the department looks wrong, such as a cost center code, ask which column to use and run it again with `--use department="Column name"`. Ask whether contractors should be included if any were left out.
@@ -73,9 +81,13 @@ Ask which form tool they have. Read `references/form-setup.md` and give them the
 
 Use this description, and keep it true:
 
-> [Number] questions, about [time]. This form doesn't record your name. Please don't name yourself or others in your comment. The HR person running it can read comments as written, and everyone else only sees themes and averages for 5 or more people. This isn't the place for urgent problems: for harassment, safety or a crisis, contact [name and contact].
+> [Number] questions, about [time]. This form doesn't record your name. Please don't name yourself or others in your comment. The HR person running it can read comments as written, next to the department you choose. An AI tool, Claude, helps group the comments into themes after names are removed. Everyone else only sees themes and results for 5 or more people. This isn't the place for urgent problems: for harassment, safety or a crisis, contact [name and contact].
 
-Use the largest number of questions any department gets. Get a real name and contact for that last line. Don't leave it blank or invent one.
+Use the largest number of questions any department gets. If you started from headcounts, say "after words that look like names are removed", because that is all the script can do. Never call the survey anonymous. It is confidential.
+
+Tell HR whether their form can stop repeat replies. Microsoft Forms can, without recording names. Google Forms can only do it by making people sign in, so someone could reply twice or pass the link on.
+
+Get a real name and contact for that last line. Don't leave it blank or invent one.
 
 When departments get different questions, it is still one form and one link. People choose their department and the form takes them to their questions. Small departments are already merged. Ask HR to try the form once for each different path before sending it.
 
@@ -93,6 +105,8 @@ When it closes, ask for the form's replies as Excel or CSV.
 
 - If it says a question is missing, the wording on the form differs from what was approved. Tell HR which one. Update the plan to match the form only if they agree.
 - If it stops because names were recorded, tell HR plainly that the promise to employees was broken, and let them decide what to do.
+- If there is a warning about more replies than people, tell HR before any results, and let them decide whether the replies can be trusted.
+- If comments are in a language other than English, tell HR that the word lists for names and serious comments don't cover it. Set anything serious aside yourself.
 - If there are serious comments, tell HR first, before any results. Give the reply numbers, ask them to read those in the form themselves, and suggest their usual process for reports. Don't summarise them.
 - The word list misses serious comments that use no obvious word. If you notice one while reading, treat it the same way and leave it out of the themes.
 - If fewer than 5 people replied, say that nothing can be shown, and suggest extending the date.
